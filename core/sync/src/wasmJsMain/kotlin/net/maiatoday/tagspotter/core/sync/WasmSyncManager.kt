@@ -46,6 +46,14 @@ external fun webStorageGetDownloadUrl(
     onFailure: (String) -> Unit
 )
 
+external fun webStorageDeleteThumbnail(
+    userId: String,
+    spotUuid: String,
+    imageUuid: String,
+    onSuccess: () -> Unit,
+    onFailure: (String) -> Unit
+)
+
 external fun webFirestoreDeleteSpot(
     spotUuid: String,
     onSuccess: () -> Unit,
@@ -222,6 +230,23 @@ class WasmSyncManager(
                 onSuccess = { if (continuation.isActive) continuation.resume(Unit) },
                 onFailure = { err ->
                     println("Web Firestore delete failed for $uuid: $err")
+                    if (continuation.isActive) continuation.resume(Unit)
+                }
+            )
+        }
+    }
+
+    override suspend fun deleteSpotThumbnail(spotUuid: String, imageUuid: String) {
+        val userId = activeUserId ?: return
+        if (spotUuid.isBlank() || imageUuid.isBlank()) return
+        suspendCancellableCoroutine { continuation ->
+            webStorageDeleteThumbnail(
+                userId = userId,
+                spotUuid = spotUuid,
+                imageUuid = imageUuid,
+                onSuccess = { if (continuation.isActive) continuation.resume(Unit) },
+                onFailure = { err ->
+                    println("Web Storage thumbnail delete skipped/failed for $imageUuid: $err")
                     if (continuation.isActive) continuation.resume(Unit)
                 }
             )

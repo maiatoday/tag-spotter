@@ -513,8 +513,14 @@ class DetailViewModel(
     fun deleteImage(image: SpotImage) {
         if (!isCurrentlyEditable()) return
         if (spotId != -1L) {
+            val currentDetails = spotDetails.value
+            val shouldDeleteRemote = currentDetails?.spot?.isEditableBy(currentUserUid.value) == true
+            val spotUuid = currentDetails?.spot?.uuid.orEmpty()
             viewModelScope.launch {
                 repository.deleteImage(image)
+                if (shouldDeleteRemote && spotUuid.isNotBlank() && image.uuid.isNotBlank()) {
+                    syncManager.deleteSpotThumbnail(spotUuid, image.uuid)
+                }
             }
         } else {
             val details = _draftDetails.value ?: return
@@ -549,6 +555,10 @@ class DetailViewModel(
             viewModelScope.launch {
                 repository.deleteSpot(spotDetails)
                 if (shouldDeleteRemote) {
+                    syncManager.deleteSpotThumbnails(
+                        spotDetails.spot.uuid,
+                        spotDetails.images.map { it.uuid }
+                    )
                     syncManager.deleteSpot(spotDetails.spot.uuid)
                 }
                 onDeleted()

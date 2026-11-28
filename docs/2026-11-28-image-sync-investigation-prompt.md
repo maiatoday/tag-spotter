@@ -64,4 +64,4 @@ Audit the full lifecycle of a `SpotImage` (create → local thumbnail → upload
 ### Phase 4 — Coil Resilience & Actionable Sync Error Reporting
 - [x] Configure shared Coil 3 `ImageLoader` / `SpotAsyncImage` wrapper with error logging, broken-image placeholder/retry UI, and cache keys incorporating `remoteThumbnailUrl` / local file mtime.
 - [x] Add `syncError: StateFlow<String?>` (or `SyncStatus` sealed state) to `SyncManager` and surface actionable errors in Settings / Detail instead of silently deferring failed uploads.
-- [ ] (Optional cleanup) Delete orphaned Firebase Storage thumbnails when a spot or image is deleted.
+- [x] (Optional cleanup) Delete orphaned Firebase Storage thumbnails when a spot or image is deleted.

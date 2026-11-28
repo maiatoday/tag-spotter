@@ -151,6 +151,13 @@
                         .catch((err2) => onFailure(err2.message || err.message));
                 });
         };
+
+        window.webStorageDeleteThumbnail = function(userId, spotUuid, imageUuid, onSuccess, onFailure) {
+            const canonicalRef = firebase.storage().ref("spots/" + userId + "/" + spotUuid + "/thumbnails/" + imageUuid + ".jpg");
+            canonicalRef.delete()
+                .then(() => onSuccess())
+                .catch((err) => onFailure(err.message || String(err)));
+        };
     </script>
 
     <!-- JSZip Library -->

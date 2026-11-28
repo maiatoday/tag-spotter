@@ -42,6 +42,12 @@ interface SyncManager {
     fun startRealtimeSync(userId: String)
     fun stopRealtimeSync()
     suspend fun deleteSpot(uuid: String)
+    suspend fun deleteSpotThumbnail(spotUuid: String, imageUuid: String) {}
+    suspend fun deleteSpotThumbnails(spotUuid: String, imageUuids: List<String>) {
+        imageUuids.forEach { imageUuid ->
+            deleteSpotThumbnail(spotUuid, imageUuid)
+        }
+    }
 
     suspend fun forceBackupAllImages(): BackupResult = BackupResult()
     suspend fun forceBackupSpot(uuid: String): BackupResult = BackupResult()

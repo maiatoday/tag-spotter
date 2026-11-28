@@ -253,6 +253,32 @@ class JvmSyncManager(
         }
     }
 
+    override suspend fun deleteSpotThumbnail(spotUuid: String, imageUuid: String) {
+        val userId = activeUserId ?: return
+        if (spotUuid.isBlank() || imageUuid.isBlank()) return
+        try {
+            val objectPath = spotThumbnailStoragePath(userId, spotUuid, imageUuid)
+            val encodedPath = java.net.URLEncoder.encode(objectPath, "UTF-8")
+            val deleteUrl = "$storageOrigin/v0/b/${JvmFirebaseConfig.storageBucket}/o/$encodedPath"
+            val response = client.authenticatedClient.delete(deleteUrl)
+            if (response.status.value in 200..299 || response.status.value == 404) {
+                println("Cleaned up remote thumbnail $imageUuid for spot $spotUuid (HTTP ${response.status.value})")
+            } else {
+                println("Failed to delete remote thumbnail $imageUuid for spot $spotUuid: HTTP ${response.status.value}")
+            }
+        } catch (e: Exception) {
+            println("Error deleting remote thumbnail $imageUuid for spot $spotUuid: ${e.message}")
+        }
+        // Also remove any locally cached copies for this thumbnail
+        if (isSafePathSegment(userId) && isSafePathSegment(spotUuid) && isSafePathSegment(imageUuid)) {
+            val cacheRoot = thumbnailCacheRoot.canonicalFile
+            val spotCacheDir = java.io.File(cacheRoot, "$userId/$spotUuid").canonicalFile
+            if (spotCacheDir.path.startsWith(cacheRoot.path + java.io.File.separator) && spotCacheDir.isDirectory) {
+                cleanupStaleCachedThumbnails(spotCacheDir, imageUuid, keepFileName = "")
+            }
+        }
+    }
+
     override fun startRealtimeSync(userId: String) {
         activeUserId = userId
         realtimeJob?.cancel()

@@ -274,4 +274,58 @@ class JvmCanonicalSpotsSyncTest {
             tempDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun deleteSpotThumbnailDeletesRemoteStorageObjectAndLocalCache(): Unit = runBlocking {
+        val tempDir = java.nio.file.Files.createTempDirectory("jvm_delete_thumb_test").toFile()
+        val cacheDir = java.io.File(tempDir, "cache")
+        val cachedFile = java.io.File(cacheDir, "user-1/spot-del-1/img-del-1_abc123.jpg").apply {
+            parentFile?.mkdirs()
+            writeBytes(byteArrayOf(1, 2, 3))
+        }
+        val deletedPaths = mutableListOf<String>()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { exchange ->
+            val path = exchange.requestURI.rawPath
+            if (exchange.requestMethod == "DELETE") {
+                deletedPaths.add(path)
+                exchange.sendResponseHeaders(204, -1)
+                exchange.close()
+                return@createContext
+            }
+            val errBytes = "{}".toByteArray()
+            exchange.responseHeaders.add("Content-Type", "application/json")
+            exchange.sendResponseHeaders(500, errBytes.size.toLong())
+            exchange.responseBody.use { it.write(errBytes) }
+        }
+        server.start()
+        var syncManager: JvmSyncManager? = null
+        try {
+            val origin = "http://127.0.0.1:${server.address.port}"
+            val storage = InMemorySecureStorage().apply {
+                putString("firebase_id_token", "fake-token")
+            }
+            val manager = JvmSyncManager(
+                repository = FakeSpotRepository(),
+                client = JvmFirebaseClient(storage),
+                firestoreOrigin = origin,
+                storageOrigin = origin,
+                thumbnailCacheRoot = cacheDir
+            )
+            syncManager = manager
+            manager.startRealtimeSync("user-1")
+            manager.deleteSpotThumbnail("spot-del-1", "img-del-1")
+
+            assertEquals(1, deletedPaths.size)
+            assertTrue(
+                deletedPaths.first().contains("spots%2Fuser-1%2Fspot-del-1%2Fthumbnails%2Fimg-del-1.jpg"),
+                "Unexpected delete path: ${deletedPaths.first()}"
+            )
+            assertTrue(!cachedFile.exists(), "Cached local thumbnail should be deleted")
+        } finally {
+            syncManager?.stopRealtimeSync()
+            server.stop(0)
+            tempDir.deleteRecursively()
+        }
+    }
 }

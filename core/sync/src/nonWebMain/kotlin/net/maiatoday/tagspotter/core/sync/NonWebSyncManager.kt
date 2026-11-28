@@ -238,6 +238,18 @@ class NonWebSyncManager(
         }
     }
 
+    override suspend fun deleteSpotThumbnail(spotUuid: String, imageUuid: String) {
+        val userId = activeUserId ?: return
+        if (spotUuid.isBlank() || imageUuid.isBlank()) return
+        try {
+            storage?.reference(spotThumbnailStoragePath(userId, spotUuid, imageUuid))?.delete()
+            platformLog(TAG, "Deleted remote thumbnail $imageUuid for spot $spotUuid")
+        } catch (e: Exception) {
+            // Best-effort cleanup: missing objects (404) or transient errors should not fail local deletion
+            platformLog(TAG, "Skipped or failed deleting remote thumbnail $imageUuid for spot $spotUuid: ${e.message}")
+        }
+    }
+
     override suspend fun forceBackupAllImages(): BackupResult {
         val userId = activeUserId ?: return BackupResult(attempted = false)
         val currentFirestore = firestore ?: return BackupResult(attempted = false)

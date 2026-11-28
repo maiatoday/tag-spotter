@@ -361,6 +361,10 @@ class GalleryViewModel(
                     if (detail.spot.isDeletableBy(uid)) {
                         repository.deleteSpot(detail)
                         if (detail.spot.isEditableBy(uid)) {
+                            syncManager.deleteSpotThumbnails(
+                                detail.spot.uuid,
+                                detail.images.map { it.uuid }
+                            )
                             syncManager.deleteSpot(detail.spot.uuid)
                         }
                     }
