@@ -1722,4 +1722,128 @@ class TagAlongViewModelTest {
         val richMsg = viewModel.uiState.value.messages.last { it.sender == TagAlongSender.AGENT }
         assertNotNull(richMsg.a2uiPayload, "Expected A2UI payload when Rich UI is re-enabled")
     }
+
+    @Test
+    fun testModeSwitchReseedsPreviousRunnerWithInterveningTurnsAndCleansUpBothOnDelete() = runTest(testDispatcher) {
+        val chatRepo = FakeChatRepository()
+        val richRequests = mutableListOf<LlmRequest>()
+        val plainRequests = mutableListOf<LlmRequest>()
+
+        val richModel = object : Model {
+            override val name: String = "rich-model"
+            override fun generateContent(request: LlmRequest, stream: Boolean): Flow<LlmResponse> = flow {
+                richRequests.add(request)
+                emit(
+                    LlmResponse(
+                        content = Content(
+                            role = "model",
+                            parts = listOf(Part(text = "Rich reply #${richRequests.size}"))
+                        )
+                    )
+                )
+            }
+        }
+        val plainModel = object : Model {
+            override val name: String = "plain-model"
+            override fun generateContent(request: LlmRequest, stream: Boolean): Flow<LlmResponse> = flow {
+                plainRequests.add(request)
+                emit(
+                    LlmResponse(
+                        content = Content(
+                            role = "model",
+                            parts = listOf(Part(text = "Plain reply #${plainRequests.size}"))
+                        )
+                    )
+                )
+            }
+        }
+
+        val richRunner = TagAlongAgentFactory.createRunner(TagAlongAgentFactory.createAgent(richModel))
+        val plainRunner = TagAlongAgentFactory.createRunner(TagAlongAgentFactory.createAgent(plainModel, enableRichUi = false))
+        val dualProvider = object : TagAlongRunnerProvider {
+            override fun getRunner(): Runner = richRunner
+            override fun getRunner(richUiEnabled: Boolean): Runner = if (richUiEnabled) richRunner else plainRunner
+        }
+
+        val sessionId = "mode-switch-reseed-session"
+        val viewModel = TagAlongViewModel(
+            runner = null,
+            chatRepository = chatRepo,
+            initialSessionId = sessionId,
+            runnerProvider = dualProvider
+        )
+        advanceUntilIdle()
+
+        // Turn 1: Rich mode
+        viewModel.sendMessage("Find murals in Kreuzberg")
+        advanceUntilIdle()
+
+        // Turn 2: Switch to Plain mode
+        viewModel.toggleRichUi()
+        viewModel.sendMessage("Give me the walking route in plain text")
+        advanceUntilIdle()
+
+        // Turn 3: Switch back to Rich mode -> richRunner must see Turn 2's user + model messages
+        viewModel.toggleRichUi()
+        viewModel.sendMessage("Now show stop 1 as a card")
+        advanceUntilIdle()
+
+        assertEquals(2, richRequests.size)
+        val thirdTurnContents = richRequests.last().contents.map { content ->
+            content.role to content.parts.mapNotNull { it.text }.joinToString(" ")
+        }
+        assertTrue(
+            thirdTurnContents.any { (role, text) -> role == "user" && text.contains("walking route in plain text") },
+            "Expected rich runner to receive intervening plain-mode user turn, got: $thirdTurnContents"
+        )
+        assertTrue(
+            thirdTurnContents.any { (role, text) -> role == "model" && text.contains("Plain reply #1") },
+            "Expected rich runner to receive intervening plain-mode model turn, got: $thirdTurnContents"
+        )
+
+        // Delete session -> both runners' in-memory sessions must be cleaned up
+        viewModel.deleteSession(sessionId)
+        advanceUntilIdle()
+
+        assertNull(
+            richRunner.sessionService.getSession(SessionKey(richRunner.appName, TagAlongViewModel.ADK_USER_ID, sessionId)),
+            "Expected deleted session to be removed from rich runner"
+        )
+        assertNull(
+            plainRunner.sessionService.getSession(SessionKey(plainRunner.appName, TagAlongViewModel.ADK_USER_ID, sessionId)),
+            "Expected deleted session to be removed from plain runner"
+        )
+    }
+
+    @Test
+    fun testPlainTextModePreservesOrdinaryFencedJsonData() = runTest(testDispatcher) {
+        val chatRepo = FakeChatRepository()
+        val coordinatesReply = """
+            Coordinates:
+            ```json
+            {"latitude": 52.4972, "longitude": 13.2415}
+            ```
+        """.trimIndent()
+        val plainRunner = TagAlongAgentFactory.createRunner(
+            TagAlongAgentFactory.createAgent(FakeLlmModel(coordinatesReply), enableRichUi = false)
+        )
+        val viewModel = TagAlongViewModel(
+            runner = plainRunner,
+            chatRepository = chatRepo,
+            initialSessionId = "plain-json-preserve-session"
+        )
+        advanceUntilIdle()
+
+        viewModel.setRichUiEnabled(false)
+        viewModel.sendMessage("What are the coordinates?")
+        advanceUntilIdle()
+
+        val agentMsg = viewModel.uiState.value.messages.last { it.sender == TagAlongSender.AGENT }
+        assertTrue(
+            agentMsg.text?.contains("52.4972") == true && agentMsg.text?.contains("13.2415") == true,
+            "Expected ordinary fenced JSON coordinates to be preserved in plain mode, got: ${agentMsg.text}"
+        )
+        assertNull(agentMsg.a2uiPayload)
+        assertTrue(agentMsg.surfaceIds.isEmpty())
+    }
 }
