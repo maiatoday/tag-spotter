@@ -1337,6 +1337,64 @@ class TagAlongViewModel(
         return -1
     }
 
+    private fun stripPlainModeA2uiFences(text: String): String {
+        val lines = text.split("\n")
+        val output = mutableListOf<String>()
+        var inFence = false
+        var fenceChar = '`'
+        var fenceLen = 0
+        var fenceLang = ""
+        val fenceBuffer = mutableListOf<String>()
+
+        for (line in lines) {
+            val trimmed = line.trimStart()
+            if (!inFence) {
+                val firstChar = trimmed.firstOrNull()
+                if (firstChar == '`' || firstChar == '~') {
+                    var count = 0
+                    while (count < trimmed.length && trimmed[count] == firstChar) count++
+                    val info = trimmed.substring(count).trim()
+                    val validOpener = count >= 3 && (firstChar != '`' || !info.contains('`'))
+                    if (validOpener) {
+                        inFence = true
+                        fenceChar = firstChar
+                        fenceLen = count
+                        fenceLang = info.substringBefore(' ').trim()
+                        fenceBuffer.clear()
+                        fenceBuffer.add(line)
+                        continue
+                    }
+                }
+                output.add(line)
+            } else {
+                var closeCount = 0
+                while (closeCount < trimmed.length && trimmed[closeCount] == fenceChar) closeCount++
+                val isClosingFence = closeCount >= fenceLen && trimmed.substring(closeCount).isBlank()
+                if (isClosingFence) {
+                    val body = fenceBuffer.drop(1).joinToString("\n").trim()
+                    val isJsonContainer = (body.startsWith("{") && body.endsWith("}")) ||
+                        (body.startsWith("[") && body.endsWith("]"))
+                    val isA2ui = fenceLang.equals("a2ui", ignoreCase = true) ||
+                        (isJsonContainer && isRecognizedA2uiEnvelope(body))
+                    if (!isA2ui) {
+                        output.addAll(fenceBuffer)
+                        output.add(line)
+                    }
+                    inFence = false
+                    fenceBuffer.clear()
+                } else {
+                    fenceBuffer.add(line)
+                }
+            }
+        }
+
+        if (inFence && !fenceLang.equals("a2ui", ignoreCase = true)) {
+            output.addAll(fenceBuffer)
+        }
+
+        return output.joinToString("\n").trim()
+    }
+
     private fun extractTextAndA2UIPayload(
         fullText: String,
         requireRecognizedA2ui: Boolean = false
@@ -1344,32 +1402,20 @@ class TagAlongViewModel(
         val trimmed = fullText.trim()
         if (trimmed.isEmpty()) return Pair("", null)
 
-        val fenceRegex = Regex("```(json|a2ui)?\\s*([\\s\\S]*?)```", RegexOption.IGNORE_CASE)
-
         if (requireRecognizedA2ui) {
-            val cleanedFences = fenceRegex.replace(trimmed) { match ->
-                val fenceLang = match.groupValues[1].trim()
-                val jsonCandidate = match.groupValues[2].trim()
-                val isJsonContainer = (jsonCandidate.startsWith("{") && jsonCandidate.endsWith("}")) ||
-                    (jsonCandidate.startsWith("[") && jsonCandidate.endsWith("]"))
-                val isA2ui = fenceLang.equals("a2ui", ignoreCase = true) ||
-                    (isJsonContainer && isRecognizedA2uiEnvelope(jsonCandidate))
-                if (isA2ui) "" else match.value
-            }.trim()
+            val withoutA2uiFences = stripPlainModeA2uiFences(trimmed)
 
-            val unclosedA2uiRegex = Regex("```a2ui\\b[\\s\\S]*$", RegexOption.IGNORE_CASE)
-            val withoutUnclosedA2ui = unclosedA2uiRegex.replace(cleanedFences, "").trim()
-
-            val trailingStart = findTrailingJsonStart(withoutUnclosedA2ui)
+            val trailingStart = findTrailingJsonStart(withoutA2uiFences)
             if (trailingStart >= 0) {
-                val candidate = withoutUnclosedA2ui.substring(trailingStart).trim()
+                val candidate = withoutA2uiFences.substring(trailingStart).trim()
                 if (isRecognizedA2uiEnvelope(candidate)) {
-                    return Pair(withoutUnclosedA2ui.substring(0, trailingStart).trim(), null)
+                    return Pair(withoutA2uiFences.substring(0, trailingStart).trim(), null)
                 }
             }
-            return Pair(withoutUnclosedA2ui, null)
+            return Pair(withoutA2uiFences, null)
         }
 
+        val fenceRegex = Regex("```(json|a2ui)?\\s*([\\s\\S]*?)```", RegexOption.IGNORE_CASE)
         val match = fenceRegex.find(trimmed)
         if (match != null) {
             val jsonCandidate = match.groupValues[2].trim()
