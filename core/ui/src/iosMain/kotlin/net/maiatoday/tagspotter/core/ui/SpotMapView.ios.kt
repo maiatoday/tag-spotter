@@ -36,6 +36,7 @@ actual fun SpotMapView(
     markers: List<MapMarker>,
     useDarkMap: Boolean,
     modifier: Modifier,
+    cameraRequestId: Long,
     radiusCircleCenterLatitude: Double?,
     radiusCircleCenterLongitude: Double?,
     radiusCircleMeters: Double,
@@ -52,6 +53,9 @@ actual fun SpotMapView(
     }
     var lastCameraTarget by remember {
         mutableStateOf(Triple(latitude, longitude, zoomLevel))
+    }
+    var lastCameraRequestId by remember {
+        mutableStateOf(cameraRequestId)
     }
 
     // Set map delegate to handle overlays and custom pin colors/interactions
@@ -73,8 +77,9 @@ actual fun SpotMapView(
         },
         update = { view ->
             val newCameraTarget = Triple(latitude, longitude, zoomLevel)
-            if (newCameraTarget != lastCameraTarget) {
+            if (newCameraTarget != lastCameraTarget || cameraRequestId != lastCameraRequestId) {
                 lastCameraTarget = newCameraTarget
+                lastCameraRequestId = cameraRequestId
                 val meters = 100000.0 / (zoomLevel * zoomLevel)
                 val region = MKCoordinateRegionMakeWithDistance(coordinate, meters, meters)
                 view.setRegion(region, animated = true)

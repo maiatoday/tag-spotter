@@ -3,6 +3,7 @@ package net.maiatoday.tagspotter.feature.map
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -56,6 +57,7 @@ class MapViewModel(
     val highlightedNonDbTarget: StateFlow<MapFocusTarget?> = _highlightedNonDbTarget.asStateFlow()
 
     private var lastHandledFocusRequestId: Long = -1L
+    private var focusJob: Job? = null
 
     val selectedCategory: StateFlow<String> = filterManager.selectedCategory
     val activeFilterCenter: StateFlow<FilterCenter?> = filterManager.activeFilterCenter
@@ -193,6 +195,7 @@ class MapViewModel(
     }
 
     fun selectSpot(spot: SpotDetails?) {
+        focusJob?.cancel()
         _selectedSpot.value = spot
         _highlightedNonDbTarget.value = null
     }
@@ -201,7 +204,8 @@ class MapViewModel(
         if (target.requestId != 0L && target.requestId == lastHandledFocusRequestId) return
         lastHandledFocusRequestId = target.requestId
 
-        viewModelScope.launch {
+        focusJob?.cancel()
+        focusJob = viewModelScope.launch {
             val allSpots = repository.getAllSpots().first()
             val trimmedId = target.spotId?.trim()?.takeIf { it.isNotEmpty() }
             val numericId = trimmedId?.toLongOrNull()

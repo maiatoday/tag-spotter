@@ -117,10 +117,19 @@ fun MapScreen(
 
     // Map DB spots to MapMarkers (keeping any active filters, while also showing the selected DB spot if filtered out)
     val currentSelectedSpot = selectedSpot
+    val currentNonDbTarget = highlightedNonDbTarget
     val displaySpots = if (currentSelectedSpot != null && spots.none { it.spot.id == currentSelectedSpot.spot.id }) {
         spots + currentSelectedSpot
     } else {
         spots
+    }
+    val matchedDbIdForNonDb = if (currentSelectedSpot == null && currentNonDbTarget != null) {
+        displaySpots.firstOrNull { detail ->
+            abs(detail.spot.latitude - currentNonDbTarget.latitude) < 1e-5 &&
+                abs(detail.spot.longitude - currentNonDbTarget.longitude) < 1e-5
+        }?.spot?.id
+    } else {
+        null
     }
     val dbMarkers = displaySpots.map { spotDetails ->
         MapMarker(
@@ -132,13 +141,13 @@ fun MapScreen(
             title = spotDetails.spot.category.replace("_", " ").replaceFirstChar { it.titlecase() },
             isStarred = spotDetails.spot.isStarred,
             isPublicCommunity = spotDetails.spot.isOtherUsersPublic(currentUserUid),
-            isSelected = currentSelectedSpot?.spot?.id == spotDetails.spot.id,
+            isSelected = (currentSelectedSpot?.spot?.id == spotDetails.spot.id) ||
+                (matchedDbIdForNonDb != null && matchedDbIdForNonDb == spotDetails.spot.id),
             onClick = {
                 viewModel.selectSpot(spotDetails)
             }
         )
     }
-    val currentNonDbTarget = highlightedNonDbTarget
     val additionalMarkers = extraMarkers.filter { extra ->
         dbMarkers.none { db ->
             abs(db.latitude - extra.latitude) < 1e-5 && abs(db.longitude - extra.longitude) < 1e-5
@@ -174,8 +183,8 @@ fun MapScreen(
     val latchedFallbackCenter = remember(initialCenter != null) { initialCenter }
 
     val initialCenterState = when {
-        focusTarget != null -> MapPoint(focusTarget.latitude, focusTarget.longitude)
         initialLatitude != null && initialLongitude != null -> MapPoint(initialLatitude, initialLongitude)
+        focusTarget != null -> MapPoint(focusTarget.latitude, focusTarget.longitude)
         else -> latchedFallbackCenter
     }
 
@@ -193,6 +202,7 @@ fun MapScreen(
                 markers = markers,
                 useDarkMap = useDarkMap,
                 modifier = Modifier.fillMaxSize(),
+                cameraRequestId = focusTarget?.requestId ?: 0L,
                 radiusCircleCenterLatitude = activeFilterCenter?.latitude,
                 radiusCircleCenterLongitude = activeFilterCenter?.longitude,
                 radiusCircleMeters = activeRadiusMeters,
