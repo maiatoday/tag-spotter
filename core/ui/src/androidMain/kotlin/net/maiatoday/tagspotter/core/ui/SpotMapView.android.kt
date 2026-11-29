@@ -53,6 +53,7 @@ actual fun SpotMapView(
     markers: List<MapMarker>,
     useDarkMap: Boolean,
     modifier: Modifier,
+    cameraRequestId: Long,
     radiusCircleCenterLatitude: Double?,
     radiusCircleCenterLongitude: Double?,
     radiusCircleMeters: Double,
@@ -67,6 +68,9 @@ actual fun SpotMapView(
     }
     var lastCameraTarget by remember {
         mutableStateOf(Triple(latitude, longitude, zoomLevel))
+    }
+    var lastCameraRequestId by remember {
+        mutableStateOf(cameraRequestId)
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -111,8 +115,9 @@ actual fun SpotMapView(
         },
         update = { map ->
             val newCameraTarget = Triple(latitude, longitude, zoomLevel)
-            if (newCameraTarget != lastCameraTarget) {
+            if (newCameraTarget != lastCameraTarget || cameraRequestId != lastCameraRequestId) {
                 lastCameraTarget = newCameraTarget
+                lastCameraRequestId = cameraRequestId
                 map.controller.setZoom(zoomLevel)
                 map.controller.animateTo(GeoPoint(latitude, longitude))
             }

@@ -32,6 +32,7 @@ expect fun SpotMapView(
     markers: List<MapMarker>,
     useDarkMap: Boolean,
     modifier: Modifier = Modifier,
+    cameraRequestId: Long = 0L,
     radiusCircleCenterLatitude: Double? = null,
     radiusCircleCenterLongitude: Double? = null,
     radiusCircleMeters: Double = 0.0,
