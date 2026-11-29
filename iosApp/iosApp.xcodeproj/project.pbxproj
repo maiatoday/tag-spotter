@@ -27,6 +27,10 @@
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		2C8D9ECE2FDEA735006004E2 /* iosApp */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			explicitFileTypes = {
+			};
+			explicitFolders = (
+			);
 			path = iosApp;
 			sourceTree = "<group>";
 		};
