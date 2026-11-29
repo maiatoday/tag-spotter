@@ -1954,6 +1954,24 @@ class TagAlongViewModelTest {
         assertTrue(msg2.contains("Partial prose"))
         assertTrue(msg2.contains("connection dropped"))
         assertFalse(msg2.contains("createSurface"), "Expected unclosed a2ui fence to be stripped, got: $msg2")
+
+        // 3. Closed malformed ```a2ui block followed by prose preserves trailing prose
+        val closedMalformedA2ui = "Intro\n```a2ui\n{\"createSurface\":\n```\nWalk north."
+        val vm3 = TagAlongViewModel(
+            runner = TagAlongAgentFactory.createRunner(
+                TagAlongAgentFactory.createAgent(FakeLlmModel(closedMalformedA2ui), enableRichUi = false)
+            ),
+            chatRepository = FakeChatRepository(),
+            initialSessionId = "plain-closed-malformed-a2ui-session"
+        )
+        advanceUntilIdle()
+        vm3.setRichUiEnabled(false)
+        vm3.sendMessage("Directions?")
+        advanceUntilIdle()
+
+        val msg3 = assertNotNull(vm3.uiState.value.messages.last { it.sender == TagAlongSender.AGENT }.text)
+        assertTrue(msg3.contains("Intro") && msg3.contains("Walk north."), "Expected prose after closed a2ui block to be preserved, got: $msg3")
+        assertFalse(msg3.contains("createSurface"), "Expected closed malformed a2ui block to be removed, got: $msg3")
     }
 
     @Test

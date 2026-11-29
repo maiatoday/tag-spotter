@@ -1352,10 +1352,8 @@ class TagAlongViewModel(
                 val jsonCandidate = match.groupValues[2].trim()
                 val isJsonContainer = (jsonCandidate.startsWith("{") && jsonCandidate.endsWith("}")) ||
                     (jsonCandidate.startsWith("[") && jsonCandidate.endsWith("]"))
-                val isA2ui = isJsonContainer && (
-                    fenceLang.equals("a2ui", ignoreCase = true) ||
-                        isRecognizedA2uiEnvelope(jsonCandidate)
-                    )
+                val isA2ui = fenceLang.equals("a2ui", ignoreCase = true) ||
+                    (isJsonContainer && isRecognizedA2uiEnvelope(jsonCandidate))
                 if (isA2ui) "" else match.value
             }.trim()
 
