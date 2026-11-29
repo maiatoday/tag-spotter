@@ -49,26 +49,39 @@ val desktopAgentModule =
             val catalogSchemaJson = KmpA2UIEngine().getCatalogSchemaJson()
             val lock = Any()
             var cachedApiKey: String? = null
-            var cachedRunner: Runner? = null
+            var cachedRichRunner: Runner? = null
+            var cachedPlainRunner: Runner? = null
 
-            TagAlongRunnerProvider {
-                val currentKey = secretsProvider.getGeminiApiKey().trim()
-                if (currentKey.isBlank()) {
-                    return@TagAlongRunnerProvider null
-                }
-                synchronized(lock) {
-                    if (cachedRunner != null && cachedApiKey == currentKey) {
-                        cachedRunner
-                    } else {
-                        val newRunner = createDesktopTagAlongRunner(
-                            apiKey = currentKey,
-                            hybridSpotRepository = hybridSpotRepository,
-                            locationProvider = locationProvider,
-                            catalogSchemaJson = catalogSchemaJson
-                        )
-                        cachedApiKey = currentKey
-                        cachedRunner = newRunner
-                        newRunner
+            object : TagAlongRunnerProvider {
+                override fun getRunner(): Runner? = getRunner(richUiEnabled = true)
+
+                override fun getRunner(richUiEnabled: Boolean): Runner? {
+                    val currentKey = secretsProvider.getGeminiApiKey().trim()
+                    if (currentKey.isBlank()) {
+                        return null
+                    }
+                    return synchronized(lock) {
+                        if (cachedApiKey != currentKey) {
+                            cachedApiKey = currentKey
+                            cachedRichRunner = null
+                            cachedPlainRunner = null
+                        }
+                        if (richUiEnabled) {
+                            cachedRichRunner ?: createDesktopTagAlongRunner(
+                                apiKey = currentKey,
+                                hybridSpotRepository = hybridSpotRepository,
+                                locationProvider = locationProvider,
+                                catalogSchemaJson = catalogSchemaJson,
+                                enableRichUi = true
+                            ).also { cachedRichRunner = it }
+                        } else {
+                            cachedPlainRunner ?: createDesktopTagAlongRunner(
+                                apiKey = currentKey,
+                                hybridSpotRepository = hybridSpotRepository,
+                                locationProvider = locationProvider,
+                                enableRichUi = false
+                            ).also { cachedPlainRunner = it }
+                        }
                     }
                 }
             }

@@ -1665,4 +1665,61 @@ class TagAlongViewModelTest {
         assertEquals("Cosmic Chameleon", state.focusedTitle)
         assertTrue(state.mapMarkers.any { it.title == "Cosmic Chameleon" })
     }
+
+    @Test
+    fun testToggleRichUiDefaultsEnabledAndSelectsPlainTextRunnerWhenDisabled() = runTest(testDispatcher) {
+        val chatRepo = FakeChatRepository()
+        val richRunner = TagAlongAgentFactory.createRunner(
+            TagAlongAgentFactory.createAgent(
+                FakeLlmModel("Rich response\n```a2ui\n${TagAlongMockFixtures.SPOT_DOSSIER_JSON}\n```")
+            )
+        )
+        val plainRunner = TagAlongAgentFactory.createRunner(
+            TagAlongAgentFactory.createAgent(
+                FakeLlmModel("Plain text mural list:\n- Cosmic Chameleon in Kreuzberg\n```a2ui\n${TagAlongMockFixtures.SPOT_DOSSIER_JSON}\n```"),
+                enableRichUi = false
+            )
+        )
+
+        var lastRequestedRichUi: Boolean? = null
+        val dualProvider = object : TagAlongRunnerProvider {
+            override fun getRunner(): Runner = richRunner
+            override fun getRunner(richUiEnabled: Boolean): Runner {
+                lastRequestedRichUi = richUiEnabled
+                return if (richUiEnabled) richRunner else plainRunner
+            }
+        }
+
+        val viewModel = TagAlongViewModel(
+            runner = null,
+            chatRepository = chatRepo,
+            initialSessionId = "rich-ui-toggle-session",
+            runnerProvider = dualProvider
+        )
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.isRichUiEnabled)
+
+        viewModel.toggleRichUi()
+        assertFalse(viewModel.uiState.value.isRichUiEnabled)
+
+        viewModel.sendMessage("Show murals nearby")
+        advanceUntilIdle()
+
+        assertEquals(false, lastRequestedRichUi)
+        val agentMsg = viewModel.uiState.value.messages.last { it.sender == TagAlongSender.AGENT }
+        assertTrue(agentMsg.text?.contains("Plain text mural list") == true)
+        assertNull(agentMsg.a2uiPayload, "Expected A2UI payload to be suppressed when Rich UI is disabled")
+        assertTrue(agentMsg.surfaceIds.isEmpty(), "Expected no A2UI surfaces when Rich UI is disabled")
+
+        viewModel.toggleRichUi()
+        assertTrue(viewModel.uiState.value.isRichUiEnabled)
+
+        viewModel.sendMessage("Show murals with cards")
+        advanceUntilIdle()
+
+        assertEquals(true, lastRequestedRichUi)
+        val richMsg = viewModel.uiState.value.messages.last { it.sender == TagAlongSender.AGENT }
+        assertNotNull(richMsg.a2uiPayload, "Expected A2UI payload when Rich UI is re-enabled")
+    }
 }

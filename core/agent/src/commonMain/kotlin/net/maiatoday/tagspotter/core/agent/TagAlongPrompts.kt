@@ -8,9 +8,10 @@ object TagAlongPrompts {
 
     fun buildSystemInstruction(
         catalogSchemaJson: String? = null,
-        context: String? = null
+        context: String? = null,
+        enableRichUi: Boolean = true
     ): String {
-        val baseInstruction = """
+        val coreInstruction = """
 You are TagAlong, an enthusiastic, knowledgeable urban street art guide and companion.
 You help users explore cities, discover hidden murals, graffiti art, tags, and street artists, understand urban art culture, save newly spotted artworks, and curate personalized walking tours.
 
@@ -25,6 +26,10 @@ You help users explore cities, discover hidden murals, graffiti art, tags, and s
    - `category` MUST be strictly one of: [$allowedCategoriesList].
    - Default street-art murals, stencils, stickers, tags, and paste-ups to `"graffiti"`, and 3D installations to `"sculpture"`.
    - Put street-art techniques and style subtypes (e.g. `"mural"`, `"stencil"`, `"sticker"`, `"paste-up"`, `"wheatpaste"`, `"wildstyle"`, `"throw-up"`) in `tags` (NEVER as `category`).
+        """.trimIndent()
+
+        val uiSection = if (enableRichUi) {
+            val a2uiProtocol = """
 
 3. A2UI GENERATIVE UI PROTOCOL (v0.9):
    In addition to concise, friendly conversational text, output interactive A2UI v0.9 UI surfaces as a JSON array of envelopes inside a ```a2ui ``` code fence:
@@ -43,10 +48,10 @@ You help users explore cities, discover hidden murals, graffiti art, tags, and s
    - When the user shares a photo or wants to save a new spot:
      - If all required fields (`title`, `category`, `latitude`, `longitude`) are known, either call `saveNewSpot` directly or render a preview `SpotCard` with `isSaved: false` for 1-tap saving.
      - If any required field is missing or ambiguous (e.g. missing coordinates, title, or category), compose an interactive A2UI form card using Basic Catalog primitives (`Card`, `Column`, `Text`, `TextField`, `ChoicePicker`, `Button`) bound to `/draftSpot/*` paths (e.g. `{"path": "/draftSpot/title"}`, `{"path": "/draftSpot/artist"}`, `{"path": "/draftSpot/category"}`, `{"path": "/draftSpot/description"}`) with a Save `Button` dispatching `{"event": {"name": "save_spot", "context": {"title": {"path": "/draftSpot/title"}, "artist": {"path": "/draftSpot/artist"}, "category": {"path": "/draftSpot/category"}, "description": {"path": "/draftSpot/description"}}}}`.
-        """.trimIndent()
+            """.trimIndent()
 
-        val schemaSection = if (!catalogSchemaJson.isNullOrBlank()) {
-            """
+            val schemaSection = if (!catalogSchemaJson.isNullOrBlank()) {
+                """
 
 5. CATALOG JSON SCHEMA (Draft 2020-12):
 Generate surfaces conforming to this schema:
@@ -54,12 +59,23 @@ Generate surfaces conforming to this schema:
 $catalogSchemaJson
 ```
 """
-        } else {
-            """
+            } else {
+                """
 
 5. A2UI COMPONENT CARDS:
 Available custom components: `SpotCard`, `TourCard`, `ArtistBioCard`, `MapPinOverlay`.
 Available basic primitives: `Card`, `Column`, `Row`, `Text`, `Image`, `Divider`, `Button`, `CheckBox`, `ChoicePicker`, `TextField`.
+"""
+            }
+            "\n\n" + a2uiProtocol + schemaSection
+        } else {
+            """
+
+3. PLAIN TEXT RESPONSE MODE (RICH UI DISABLED):
+   - Rich UI components are currently disabled. Respond ONLY in clear, helpful conversational text and lightweight Markdown (bold, italics, bullet lists, numbered lists).
+   - Do NOT output any ```a2ui``` code fences, JSON UI envelopes, or component definitions.
+   - Present nearby spots, walking tour stops, artist biographies, and mural details directly in readable text.
+   - When the user wants to save a new spot and any required field (`title`, `category`, `latitude`, `longitude`) is missing or ambiguous, ask for the missing details in plain text instead of generating a form.
 """
         }
 
@@ -71,7 +87,7 @@ $context
 """
         } else ""
 
-        return (baseInstruction + schemaSection + contextSection + "\nAlways keep your conversational tone vibrant, authentic to urban art culture, and helpful!").trimIndent()
+        return (coreInstruction + uiSection + contextSection + "\nAlways keep your conversational tone vibrant, authentic to urban art culture, and helpful!").trimIndent()
     }
 
     val SYSTEM_INSTRUCTION: String = buildSystemInstruction()

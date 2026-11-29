@@ -75,7 +75,8 @@ data class TagAlongUiState(
     val mapMarkers: List<MapMarker> = emptyList(),
     val inputText: String = "",
     val attachedPhotoUri: String? = null,
-    val isA2uiDebugMode: Boolean = false
+    val isA2uiDebugMode: Boolean = false,
+    val isRichUiEnabled: Boolean = true
 )
 
 sealed interface TagAlongNavEvent {
@@ -85,6 +86,7 @@ sealed interface TagAlongNavEvent {
 
 fun interface TagAlongRunnerProvider {
     fun getRunner(): Runner?
+    fun getRunner(richUiEnabled: Boolean): Runner? = getRunner()
 }
 
 class TagAlongViewModel(
@@ -97,7 +99,8 @@ class TagAlongViewModel(
     private val runnerProvider: TagAlongRunnerProvider? = null
 ) : ViewModel() {
 
-    private fun resolveRunner(): Runner? = runnerProvider?.getRunner() ?: runner
+    private fun resolveRunner(richUiEnabled: Boolean = _uiState.value.isRichUiEnabled): Runner? =
+        runnerProvider?.getRunner(richUiEnabled) ?: runner
 
     private val _navigationEvents = MutableSharedFlow<TagAlongNavEvent>(extraBufferCapacity = 8)
     val navigationEvents: SharedFlow<TagAlongNavEvent> = _navigationEvents.asSharedFlow()
@@ -154,6 +157,14 @@ class TagAlongViewModel(
         if (nextEnabled) {
             logActiveA2uiSchema()
         }
+    }
+
+    fun toggleRichUi() {
+        setRichUiEnabled(!_uiState.value.isRichUiEnabled)
+    }
+
+    fun setRichUiEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(isRichUiEnabled = enabled) }
     }
 
     fun logActiveA2uiSchema(rendererEngine: A2UIRendererEngine? = engine): String? {
@@ -286,7 +297,8 @@ class TagAlongViewModel(
     private suspend fun ensureAndSeedAdkSession(
         activeRunner: Runner,
         sessionId: String,
-        persistedMessages: List<ChatMessage>
+        persistedMessages: List<ChatMessage>,
+        richUiEnabled: Boolean = _uiState.value.isRichUiEnabled
     ) {
         runCatching {
             val sessionService = activeRunner.sessionService
@@ -307,7 +319,11 @@ class TagAlongViewModel(
                 if (!isUser && trimmedText in WELCOME_TEXTS && msg.a2uiPayloadJson.isNullOrBlank()) {
                     return@forEachIndexed
                 }
-                val contentText = trimmedText.ifBlank { msg.a2uiPayloadJson?.trim().orEmpty() }
+                val contentText = if (richUiEnabled) {
+                    trimmedText.ifBlank { msg.a2uiPayloadJson?.trim().orEmpty() }
+                } else {
+                    trimmedText
+                }
                 if (contentText.isBlank()) {
                     return@forEachIndexed
                 }
@@ -466,7 +482,8 @@ class TagAlongViewModel(
             timestamp = userTimestamp
         )
 
-        val activeRunner = resolveRunner()
+        val richUiEnabled = _uiState.value.isRichUiEnabled
+        val activeRunner = resolveRunner(richUiEnabled)
         if (activeRunner == null) {
             val offlineText = "I'm currently in offline mode. You can still explore the mock catalog chips and view local murals on the map!"
             val agentMsg = TagAlongMessage(
@@ -513,7 +530,7 @@ class TagAlongViewModel(
         viewModelScope.launch {
             val priorMessages = chatRepository.getMessagesListForSession(currentSessionId)
             chatRepository.insertMessage(userChatMessage)
-            ensureAndSeedAdkSession(activeRunner, currentSessionId, priorMessages)
+            ensureAndSeedAdkSession(activeRunner, currentSessionId, priorMessages, richUiEnabled)
 
             var accumulated = ""
             var receivedPartials = false
@@ -608,8 +625,9 @@ class TagAlongViewModel(
                         }
                     }
 
-                    val (prose, a2uiPayload) = extractTextAndA2UIPayload(accumulated)
-                    if (!a2uiPayload.isNullOrBlank() && a2uiPayload != lastProcessedPayload) {
+                    val (prose, extractedPayload) = extractTextAndA2UIPayload(accumulated)
+                    val a2uiPayload = if (richUiEnabled) extractedPayload else null
+                    if (richUiEnabled && !a2uiPayload.isNullOrBlank() && a2uiPayload != lastProcessedPayload) {
                         lastProcessedPayload = a2uiPayload
                         lastSurfaceIds = if (engine != null) {
                             try {
@@ -627,7 +645,7 @@ class TagAlongViewModel(
                                 msg.copy(
                                     text = prose.ifBlank { null },
                                     a2uiPayload = a2uiPayload,
-                                    surfaceIds = lastSurfaceIds
+                                    surfaceIds = if (richUiEnabled) lastSurfaceIds else emptyList()
                                 )
                             } else msg
                         }
@@ -635,21 +653,24 @@ class TagAlongViewModel(
                     }
                 }
 
-                val (finalProse, finalPayload) = extractTextAndA2UIPayload(accumulated)
+                val (finalProse, extractedFinalPayload) = extractTextAndA2UIPayload(accumulated)
+                val finalPayload = if (richUiEnabled) extractedFinalPayload else null
                 val effectiveText = if (finalProse.isBlank() && finalPayload == null) {
                     "I searched the area, but couldn't find additional details for that request."
                 } else {
                     finalProse
                 }
 
-                val finalSurfaceIds = if (!finalPayload.isNullOrBlank() && finalPayload != lastProcessedPayload && engine != null) {
+                val finalSurfaceIds = if (richUiEnabled && !finalPayload.isNullOrBlank() && finalPayload != lastProcessedPayload && engine != null) {
                     try {
                         engine!!.processProtocolMessage(finalPayload)
                     } catch (_: Exception) {
                         emptyList()
                     }
-                } else {
+                } else if (richUiEnabled) {
                     lastSurfaceIds
+                } else {
+                    emptyList()
                 }
 
                 _uiState.update { state ->
