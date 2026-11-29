@@ -1972,6 +1972,24 @@ class TagAlongViewModelTest {
         val msg3 = assertNotNull(vm3.uiState.value.messages.last { it.sender == TagAlongSender.AGENT }.text)
         assertTrue(msg3.contains("Intro") && msg3.contains("Walk north."), "Expected prose after closed a2ui block to be preserved, got: $msg3")
         assertFalse(msg3.contains("createSurface"), "Expected closed malformed a2ui block to be removed, got: $msg3")
+
+        // 4. Closed ```a2ui block containing inline triple backticks inside JSON string
+        val inlineBackticksA2ui = "Intro\n```a2ui\n{\"updateDataModel\":{\"surfaceId\":\"s\",\"path\":\"/text\",\"value\":\"Use ``` here\"}}\n```\nWalk north."
+        val vm4 = TagAlongViewModel(
+            runner = TagAlongAgentFactory.createRunner(
+                TagAlongAgentFactory.createAgent(FakeLlmModel(inlineBackticksA2ui), enableRichUi = false)
+            ),
+            chatRepository = FakeChatRepository(),
+            initialSessionId = "plain-inline-backticks-a2ui-session"
+        )
+        advanceUntilIdle()
+        vm4.setRichUiEnabled(false)
+        vm4.sendMessage("Directions?")
+        advanceUntilIdle()
+
+        val msg4 = assertNotNull(vm4.uiState.value.messages.last { it.sender == TagAlongSender.AGENT }.text)
+        assertTrue(msg4.contains("Intro") && msg4.contains("Walk north."), "Expected Intro and Walk north. preserved, got: $msg4")
+        assertFalse(msg4.contains("updateDataModel") || msg4.contains("Use ``` here"), "Expected entire a2ui block with inline backticks to be removed, got: $msg4")
     }
 
     @Test
