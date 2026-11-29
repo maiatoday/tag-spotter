@@ -124,6 +124,8 @@ class TagAlongViewModel(
 
     private var renderLoopJob: Job? = null
     private var outboundEventsJob: Job? = null
+    private val lastRunnerBySession = mutableMapOf<String, Runner>()
+    private val usedRunnersBySession = mutableMapOf<String, MutableSet<Runner>>()
 
     val activeSessionId: String
         get() = _uiState.value.sessionId
@@ -270,7 +272,12 @@ class TagAlongViewModel(
         viewModelScope.launch {
             chatRepository.deleteSession(sessionId)
             chatRepository.deleteMessagesForSession(sessionId)
-            resolveRunner()?.let { activeRunner ->
+            lastRunnerBySession.remove(sessionId)
+            val runnersToClean = buildSet {
+                usedRunnersBySession.remove(sessionId)?.let { addAll(it) }
+                resolveRunner()?.let { add(it) }
+            }
+            runnersToClean.forEach { activeRunner ->
                 runCatching {
                     activeRunner.sessionService.deleteSession(
                         SessionKey(
@@ -307,8 +314,19 @@ class TagAlongViewModel(
                 userId = ADK_USER_ID,
                 id = sessionId
             )
-            val session = sessionService.getSession(sessionKey)
-                ?: sessionService.createSession(sessionKey)
+            val previousRunner = lastRunnerBySession[sessionId]
+            val switchedRunner = previousRunner != null && previousRunner !== activeRunner
+            usedRunnersBySession.getOrPut(sessionId) { mutableSetOf() }.add(activeRunner)
+            lastRunnerBySession[sessionId] = activeRunner
+
+            var session = sessionService.getSession(sessionKey)
+            if (switchedRunner && session != null) {
+                sessionService.deleteSession(sessionKey)
+                session = null
+            }
+            if (session == null) {
+                session = sessionService.createSession(sessionKey)
+            }
 
             if (session.events.isNotEmpty()) return@runCatching
 
@@ -625,7 +643,10 @@ class TagAlongViewModel(
                         }
                     }
 
-                    val (prose, extractedPayload) = extractTextAndA2UIPayload(accumulated)
+                    val (prose, extractedPayload) = extractTextAndA2UIPayload(
+                        accumulated,
+                        requireRecognizedA2ui = !richUiEnabled
+                    )
                     val a2uiPayload = if (richUiEnabled) extractedPayload else null
                     if (richUiEnabled && !a2uiPayload.isNullOrBlank() && a2uiPayload != lastProcessedPayload) {
                         lastProcessedPayload = a2uiPayload
@@ -653,7 +674,10 @@ class TagAlongViewModel(
                     }
                 }
 
-                val (finalProse, extractedFinalPayload) = extractTextAndA2UIPayload(accumulated)
+                val (finalProse, extractedFinalPayload) = extractTextAndA2UIPayload(
+                    accumulated,
+                    requireRecognizedA2ui = !richUiEnabled
+                )
                 val finalPayload = if (richUiEnabled) extractedFinalPayload else null
                 val effectiveText = if (finalProse.isBlank() && finalPayload == null) {
                     "I searched the area, but couldn't find additional details for that request."
@@ -1256,19 +1280,36 @@ class TagAlongViewModel(
         else -> JsonPrimitive(toString())
     }
 
-    private fun extractTextAndA2UIPayload(fullText: String): Pair<String, String?> {
+    private fun isRecognizedA2uiEnvelope(candidate: String): Boolean =
+        candidate.contains("\"createSurface\"") ||
+            candidate.contains("\"updateComponents\"") ||
+            candidate.contains("\"updateDataModel\"") ||
+            candidate.contains("\"deleteSurface\"") ||
+            candidate.contains("\"catalogId\"") ||
+            candidate.contains("\"surfaceId\"")
+
+    private fun extractTextAndA2UIPayload(
+        fullText: String,
+        requireRecognizedA2ui: Boolean = false
+    ): Pair<String, String?> {
         val trimmed = fullText.trim()
         if (trimmed.isEmpty()) return Pair("", null)
 
-        val fenceRegex = Regex("```(?:json|a2ui)?\\s*([\\s\\S]*?)```", RegexOption.IGNORE_CASE)
+        val fenceRegex = Regex("```(json|a2ui)?\\s*([\\s\\S]*?)```", RegexOption.IGNORE_CASE)
         val match = fenceRegex.find(trimmed)
         if (match != null) {
-            val jsonCandidate = match.groupValues[1].trim()
+            val fenceLang = match.groupValues[1].trim()
+            val jsonCandidate = match.groupValues[2].trim()
             if ((jsonCandidate.startsWith("{") && jsonCandidate.endsWith("}")) ||
                 (jsonCandidate.startsWith("[") && jsonCandidate.endsWith("]"))
             ) {
-                val prose = trimmed.removeRange(match.range).trim()
-                return Pair(prose, jsonCandidate)
+                val isA2ui = !requireRecognizedA2ui ||
+                    fenceLang.equals("a2ui", ignoreCase = true) ||
+                    isRecognizedA2uiEnvelope(jsonCandidate)
+                if (isA2ui) {
+                    val prose = trimmed.removeRange(match.range).trim()
+                    return Pair(prose, jsonCandidate)
+                }
             }
         }
 
@@ -1286,10 +1327,13 @@ class TagAlongViewModel(
             if ((candidate.startsWith("{") && candidate.endsWith("}")) ||
                 (candidate.startsWith("[") && candidate.endsWith("]"))
             ) {
-                if (candidate.contains("\"type\"") || candidate.contains("\"component\"") ||
-                    candidate.contains("\"createSurface\"") || candidate.contains("\"updateComponents\"") ||
-                    candidate.contains("\"updateDataModel\"") || candidate.contains("\"version\"")
-                ) {
+                val isA2ui = if (requireRecognizedA2ui) {
+                    isRecognizedA2uiEnvelope(candidate)
+                } else {
+                    candidate.contains("\"type\"") || candidate.contains("\"component\"") ||
+                        isRecognizedA2uiEnvelope(candidate) || candidate.contains("\"version\"")
+                }
+                if (isA2ui) {
                     val prose = trimmed.substring(0, startIdx).trim()
                     return Pair(prose, candidate)
                 }
