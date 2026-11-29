@@ -1902,4 +1902,115 @@ class TagAlongViewModelTest {
             "Expected error handler in plain mode not to restore raw A2UI fence, got: $text"
         )
     }
+
+    @Test
+    fun testPlainTextModeSuppressesUnfinishedA2uiFenceAndTrailingEnvelopeAfterMarkdownLink() = runTest(testDispatcher) {
+        // 1. Trailing bare A2UI envelope after Markdown link [Map](...)
+        val linkPlusEnvelope = """[Map](https://example.com) {"createSurface":{"surfaceId":"s1"}}"""
+        val vm1 = TagAlongViewModel(
+            runner = TagAlongAgentFactory.createRunner(
+                TagAlongAgentFactory.createAgent(FakeLlmModel(linkPlusEnvelope), enableRichUi = false)
+            ),
+            chatRepository = FakeChatRepository(),
+            initialSessionId = "plain-md-link-session"
+        )
+        advanceUntilIdle()
+        vm1.setRichUiEnabled(false)
+        vm1.sendMessage("Share the link")
+        advanceUntilIdle()
+
+        val msg1 = assertNotNull(vm1.uiState.value.messages.last { it.sender == TagAlongSender.AGENT }.text)
+        assertEquals("[Map](https://example.com)", msg1)
+
+        // 2. Unfinished ```a2ui fence on stream failure
+        val failingUnclosedModel = object : Model {
+            override val name: String = "failing-unclosed-a2ui-model"
+            override fun generateContent(request: LlmRequest, stream: Boolean): Flow<LlmResponse> = flow {
+                emit(
+                    LlmResponse(
+                        content = Content(
+                            role = "model",
+                            parts = listOf(Part(text = "Partial prose\n```a2ui\n{\"createSurface\":{\"surfaceId\":\"s"))
+                        ),
+                        partial = true
+                    )
+                )
+                throw RuntimeException("connection dropped")
+            }
+        }
+        val vm2 = TagAlongViewModel(
+            runner = TagAlongAgentFactory.createRunner(
+                TagAlongAgentFactory.createAgent(failingUnclosedModel, enableRichUi = false)
+            ),
+            chatRepository = FakeChatRepository(),
+            initialSessionId = "plain-unclosed-a2ui-session"
+        )
+        advanceUntilIdle()
+        vm2.setRichUiEnabled(false)
+        vm2.sendMessage("Show murals")
+        advanceUntilIdle()
+
+        val msg2 = assertNotNull(vm2.uiState.value.messages.last { it.sender == TagAlongSender.AGENT }.text)
+        assertTrue(msg2.contains("Partial prose"))
+        assertTrue(msg2.contains("connection dropped"))
+        assertFalse(msg2.contains("createSurface"), "Expected unclosed a2ui fence to be stripped, got: $msg2")
+    }
+
+    @Test
+    fun testModeSwitchAcrossViewModelInstancesReseedsCachedRunner() = runTest(testDispatcher) {
+        val chatRepo = FakeChatRepository()
+        val richRequests = mutableListOf<LlmRequest>()
+        val richModel = object : Model {
+            override val name: String = "cached-rich-model"
+            override fun generateContent(request: LlmRequest, stream: Boolean): Flow<LlmResponse> = flow {
+                richRequests.add(request)
+                emit(LlmResponse(content = Content(role = "model", parts = listOf(Part(text = "Rich reply")))))
+            }
+        }
+        val plainModel = FakeLlmModel("Plain reply across VM")
+
+        val cachedRichRunner = TagAlongAgentFactory.createRunner(TagAlongAgentFactory.createAgent(richModel))
+        val cachedPlainRunner = TagAlongAgentFactory.createRunner(TagAlongAgentFactory.createAgent(plainModel, enableRichUi = false))
+        val provider = object : TagAlongRunnerProvider {
+            override fun getRunner(): Runner = cachedRichRunner
+            override fun getRunner(richUiEnabled: Boolean): Runner = if (richUiEnabled) cachedRichRunner else cachedPlainRunner
+        }
+
+        val sessionId = "cross-vm-mode-switch-session"
+        val vm1 = TagAlongViewModel(
+            runner = null,
+            chatRepository = chatRepo,
+            initialSessionId = sessionId,
+            runnerProvider = provider
+        )
+        advanceUntilIdle()
+        vm1.sendMessage("First rich turn")
+        advanceUntilIdle()
+        vm1.setRichUiEnabled(false)
+        vm1.sendMessage("Second plain turn")
+        advanceUntilIdle()
+
+        // New ViewModel instance reusing the same application-scoped cached runners
+        val vm2 = TagAlongViewModel(
+            runner = null,
+            chatRepository = chatRepo,
+            initialSessionId = sessionId,
+            runnerProvider = provider
+        )
+        advanceUntilIdle()
+        vm2.sendMessage("Third rich turn after VM recreation")
+        advanceUntilIdle()
+
+        val contents = richRequests.last().contents.map { c ->
+            c.role to c.parts.mapNotNull { it.text }.joinToString(" ")
+        }
+        assertTrue(
+            contents.any { (role, text) -> role == "user" && text.contains("Second plain turn") },
+            "Expected recreated ViewModel to reseed cached rich runner with plain turn, got: $contents"
+        )
+        assertTrue(
+            contents.any { (role, text) -> role == "model" && text.contains("Plain reply across VM") },
+            "Expected recreated ViewModel to reseed cached rich runner with plain reply, got: $contents"
+        )
+    }
 }

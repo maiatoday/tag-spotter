@@ -124,8 +124,6 @@ class TagAlongViewModel(
 
     private var renderLoopJob: Job? = null
     private var outboundEventsJob: Job? = null
-    private val lastRunnerBySession = mutableMapOf<String, Runner>()
-    private val usedRunnersBySession = mutableMapOf<String, MutableSet<Runner>>()
 
     val activeSessionId: String
         get() = _uiState.value.sessionId
@@ -1302,6 +1300,43 @@ class TagAlongViewModel(
         }
     }
 
+    private fun findTrailingJsonStart(text: String): Int {
+        val closeChar = text.lastOrNull() ?: return -1
+        val openChar = when (closeChar) {
+            '}' -> '{'
+            ']' -> '['
+            else -> return -1
+        }
+        var depth = 0
+        var inString = false
+        var i = text.lastIndex
+        while (i >= 0) {
+            val ch = text[i]
+            if (ch == '"') {
+                var backslashes = 0
+                var j = i - 1
+                while (j >= 0 && text[j] == '\\') {
+                    backslashes++
+                    j--
+                }
+                if (backslashes % 2 == 0) {
+                    inString = !inString
+                }
+            } else if (!inString) {
+                if (ch == closeChar) {
+                    depth++
+                } else if (ch == openChar) {
+                    depth--
+                    if (depth == 0) {
+                        return i
+                    }
+                }
+            }
+            i--
+        }
+        return -1
+    }
+
     private fun extractTextAndA2UIPayload(
         fullText: String,
         requireRecognizedA2ui: Boolean = false
@@ -1324,23 +1359,17 @@ class TagAlongViewModel(
                 if (isA2ui) "" else match.value
             }.trim()
 
-            val firstBrace = cleanedFences.indexOf('{')
-            val firstBracket = cleanedFences.indexOf('[')
-            val startIdx = when {
-                firstBrace >= 0 && firstBracket >= 0 -> minOf(firstBrace, firstBracket)
-                firstBrace >= 0 -> firstBrace
-                firstBracket >= 0 -> firstBracket
-                else -> -1
-            }
-            if (startIdx >= 0) {
-                val candidate = cleanedFences.substring(startIdx).trim()
-                val isJsonContainer = (candidate.startsWith("{") && candidate.endsWith("}")) ||
-                    (candidate.startsWith("[") && candidate.endsWith("]"))
-                if (isJsonContainer && isRecognizedA2uiEnvelope(candidate)) {
-                    return Pair(cleanedFences.substring(0, startIdx).trim(), null)
+            val unclosedA2uiRegex = Regex("```a2ui\\b[\\s\\S]*$", RegexOption.IGNORE_CASE)
+            val withoutUnclosedA2ui = unclosedA2uiRegex.replace(cleanedFences, "").trim()
+
+            val trailingStart = findTrailingJsonStart(withoutUnclosedA2ui)
+            if (trailingStart >= 0) {
+                val candidate = withoutUnclosedA2ui.substring(trailingStart).trim()
+                if (isRecognizedA2uiEnvelope(candidate)) {
+                    return Pair(withoutUnclosedA2ui.substring(0, trailingStart).trim(), null)
                 }
             }
-            return Pair(cleanedFences, null)
+            return Pair(withoutUnclosedA2ui, null)
         }
 
         val match = fenceRegex.find(trimmed)
@@ -1631,6 +1660,8 @@ class TagAlongViewModel(
     companion object {
         const val ADK_USER_ID = "tagalong-user"
         private val lenientJson = Json { ignoreUnknownKeys = true; isLenient = true }
+        private val lastRunnerBySession = mutableMapOf<String, Runner>()
+        private val usedRunnersBySession = mutableMapOf<String, MutableSet<Runner>>()
         private const val LEGACY_WELCOME_TEXT =
             "Hey! I'm **TagAlong**, your Street Art Companion. Ask me for nearby murals, generate a curated walking tour, test your graffiti style knowledge, or select a mock card below!"
         private const val DEFAULT_WELCOME_TEXT =
