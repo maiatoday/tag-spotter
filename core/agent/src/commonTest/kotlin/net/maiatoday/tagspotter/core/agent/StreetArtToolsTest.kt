@@ -97,12 +97,16 @@ class StreetArtToolsTest {
         override suspend fun setMainImage(spotId: Long, imageId: Long) {}
         override suspend fun deleteImage(image: SpotImage) {}
         override suspend fun updateImageRating(imageId: Long, rating: Long) {}
+        override suspend fun updateImageRemoteUrl(imageId: Long, remoteUrl: String) {}
         override suspend fun updateSpotArtworkDate(spotId: Long, artworkDate: String) {}
         override suspend fun deleteNote(noteId: Long) {}
         override suspend fun updateNote(noteId: Long, noteText: String) {}
         override suspend fun getUnsyncedSpots(): List<SpotDetails> = emptyList()
         override suspend fun markSpotAsSynced(spotUuid: String) {}
         override suspend fun saveSyncedSpot(spotDetails: SpotDetails) {}
+        override suspend fun savePublicSpot(spotDetails: SpotDetails) {}
+        override suspend fun pruneRemovedPublicSpots(activePublicUuids: Set<String>) {}
+        override fun getPublicSpotsByAuthor(ownerUid: String): Flow<List<SpotDetails>> = flowOf(emptyList())
         override suspend fun adoptLocalSpots(userUid: String, backup: Boolean) {}
         override suspend fun clearUserCache(userUid: String) {}
         override suspend fun saveImportedSpot(spotDetails: SpotDetails) {}

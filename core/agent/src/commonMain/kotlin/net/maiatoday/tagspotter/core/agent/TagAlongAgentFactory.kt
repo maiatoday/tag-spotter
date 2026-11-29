@@ -17,7 +17,11 @@ object TagAlongAgentFactory {
         model: Model,
         tools: List<BaseTool> = emptyList(),
         catalogSchemaJson: String? = null,
-        systemInstruction: String = TagAlongPrompts.buildSystemInstruction(catalogSchemaJson)
+        enableRichUi: Boolean = true,
+        systemInstruction: String = TagAlongPrompts.buildSystemInstruction(
+            catalogSchemaJson = if (enableRichUi) catalogSchemaJson else null,
+            enableRichUi = enableRichUi
+        )
     ): LlmAgent {
         return LlmAgent(
             name = AGENT_NAME,
@@ -39,12 +43,17 @@ object TagAlongAgentFactory {
         model: Model,
         streetArtTools: StreetArtTools,
         catalogSchemaJson: String? = null,
-        systemInstruction: String = TagAlongPrompts.buildSystemInstruction(catalogSchemaJson)
+        enableRichUi: Boolean = true,
+        systemInstruction: String = TagAlongPrompts.buildSystemInstruction(
+            catalogSchemaJson = if (enableRichUi) catalogSchemaJson else null,
+            enableRichUi = enableRichUi
+        )
     ): Runner {
         val agent = createAgent(
             model = model,
             tools = streetArtTools.toTools(),
             catalogSchemaJson = catalogSchemaJson,
+            enableRichUi = enableRichUi,
             systemInstruction = systemInstruction
         )
         return createRunner(agent)

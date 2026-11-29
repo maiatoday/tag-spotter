@@ -21,7 +21,11 @@ fun createAndroidTagAlongRunner(
     locationProvider: LocationProvider? = null,
     catalogSchemaJson: String? = null,
     modelName: String = TagAlongAgentFactory.DEFAULT_MODEL_NAME,
-    systemInstruction: String = TagAlongPrompts.buildSystemInstruction(catalogSchemaJson)
+    enableRichUi: Boolean = true,
+    systemInstruction: String = TagAlongPrompts.buildSystemInstruction(
+        catalogSchemaJson = if (enableRichUi) catalogSchemaJson else null,
+        enableRichUi = enableRichUi
+    )
 ): Runner {
     val model = createAndroidFirebaseModel(modelName)
     val tools = StreetArtTools(hybridSpotRepository, locationProvider)
@@ -29,6 +33,7 @@ fun createAndroidTagAlongRunner(
         model = model,
         streetArtTools = tools,
         catalogSchemaJson = catalogSchemaJson,
+        enableRichUi = enableRichUi,
         systemInstruction = systemInstruction
     )
 }

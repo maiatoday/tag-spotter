@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -90,6 +91,46 @@ class RunnerCallTest {
         assertTrue(
             sysInstruction.contains("net.maiatoday.tagspotter.hybrid"),
             "Expected catalog schema to be passed via staticInstruction into systemInstruction"
+        )
+    }
+
+    @Test
+    fun testRunnerExecutionWithRichUiDisabledUsesPlainTextPrompt() = runTest {
+        val schemaJson = """{"catalogId":"net.maiatoday.tagspotter.hybrid"}"""
+        val fakeModel = FakeModel("1. Cosmic Chameleon — Kreuzberg\n2. Astronaut Cosmonaut — Oranienstraße")
+        val agent = TagAlongAgentFactory.createAgent(
+            model = fakeModel,
+            catalogSchemaJson = schemaJson,
+            enableRichUi = false
+        )
+        val runner = TagAlongAgentFactory.createRunner(agent)
+
+        val events = runner.runAsync(
+            "test-user",
+            "test-session-plain",
+            "inv-plain-1",
+            Content(role = "user", parts = listOf(Part(text = "Show me murals nearby"))),
+            emptyMap()
+        ).toList()
+
+        assertTrue(events.isNotEmpty())
+        val sysInstruction = fakeModel.lastRequest?.config?.systemInstruction
+            ?.parts?.mapNotNull { it.text }?.joinToString("") ?: ""
+        assertTrue(
+            sysInstruction.contains("PLAIN TEXT RESPONSE MODE"),
+            "Expected plain text instructions when enableRichUi = false"
+        )
+        assertFalse(
+            sysInstruction.contains("net.maiatoday.tagspotter.hybrid"),
+            "Expected catalog schema to be omitted when enableRichUi = false"
+        )
+        assertFalse(
+            sysInstruction.contains("A2UI GENERATIVE UI PROTOCOL"),
+            "Expected A2UI protocol instructions to be omitted when enableRichUi = false"
+        )
+        assertTrue(
+            sysInstruction.contains("getNearbySpots"),
+            "Expected street art tools instructions to remain present in plain text mode"
         )
     }
 }

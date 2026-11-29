@@ -18,6 +18,7 @@ import net.maiatoday.tagspotter.core.agent.createAndroidTagAlongRunner
 import net.maiatoday.tagspotter.core.location.LocationProvider
 import net.maiatoday.tagspotter.feature.main.initKoin
 import net.maiatoday.tagspotter.feature.tagalong.di.tagalongModule
+import net.maiatoday.tagspotter.feature.tagalong.ui.TagAlongRunnerProvider
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.GlobalContext
 import org.koin.dsl.module
@@ -30,6 +31,28 @@ val androidAgentModule = module {
             locationProvider = getOrNull<LocationProvider>(),
             catalogSchemaJson = getJetpackHybridCatalogSchemaJson(context = androidContext())
         )
+    }
+    single<TagAlongRunnerProvider> {
+        val richRunner = get<Runner>()
+        val hybridSpotRepository = get<net.maiatoday.tagspotter.core.sync.HybridSpotRepository>()
+        val locationProvider = getOrNull<LocationProvider>()
+        val lock = Any()
+        var plainRunner: Runner? = null
+
+        object : TagAlongRunnerProvider {
+            override fun getRunner(): Runner = richRunner
+
+            override fun getRunner(richUiEnabled: Boolean): Runner {
+                if (richUiEnabled) return richRunner
+                return synchronized(lock) {
+                    plainRunner ?: createAndroidTagAlongRunner(
+                        hybridSpotRepository = hybridSpotRepository,
+                        locationProvider = locationProvider,
+                        enableRichUi = false
+                    ).also { plainRunner = it }
+                }
+            }
+        }
     }
 }
 

@@ -40,6 +40,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Delete
@@ -155,6 +156,10 @@ class TagAlongMenuState internal constructor(
 
     fun toggleDebugMode() {
         viewModel.toggleA2uiDebugMode()
+    }
+
+    fun toggleRichUi() {
+        viewModel.toggleRichUi()
     }
 
     fun logActiveSchema() {
@@ -401,6 +406,42 @@ fun TagAlongDrawerSection(
             )
 
             NavigationDrawerItem(
+                label = {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Rich UI (A2UI)", fontWeight = FontWeight.Bold)
+                        Switch(
+                            checked = uiState.isRichUiEnabled,
+                            onCheckedChange = { menuState.toggleRichUi() },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = MaterialTheme.colorScheme.primary,
+                                checkedTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
+                            )
+                        )
+                    }
+                },
+                selected = false,
+                onClick = { menuState.toggleRichUi() },
+                icon = {
+                    Icon(
+                        imageVector = Icons.Default.AutoAwesome,
+                        contentDescription = "Rich UI (A2UI)",
+                        tint = if (uiState.isRichUiEnabled) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                },
+                colors = NavigationDrawerItemDefaults.colors(
+                    unselectedContainerColor = Color.Transparent
+                )
+            )
+
+            NavigationDrawerItem(
                 label = { Text("View A2UI Schema", fontWeight = FontWeight.Bold) },
                 selected = false,
                 onClick = {
@@ -588,6 +629,7 @@ fun TagAlongScreenContent(
                         engine = engine,
                         showDebugControls = showDebugControls,
                         isA2uiDebugMode = uiState.isA2uiDebugMode,
+                        isRichUiEnabled = if (showDebugControls) uiState.isRichUiEnabled else true,
                         onMenuClick = onMenuClick,
                         onOpenHistory = onOpenHistory,
                         onToggleDebugMode = onToggleDebugMode,
@@ -638,6 +680,7 @@ fun TagAlongScreenContent(
                 engine = engine,
                 showDebugControls = showDebugControls,
                 isA2uiDebugMode = uiState.isA2uiDebugMode,
+                isRichUiEnabled = if (showDebugControls) uiState.isRichUiEnabled else true,
                 onMenuClick = onMenuClick,
                 onOpenHistory = onOpenHistory,
                 onToggleDebugMode = onToggleDebugMode,
@@ -688,6 +731,7 @@ private fun ChatPane(
     engine: A2UIRendererEngine,
     showDebugControls: Boolean = true,
     isA2uiDebugMode: Boolean = false,
+    isRichUiEnabled: Boolean = true,
     onMenuClick: (() -> Unit)? = null,
     onOpenHistory: () -> Unit = {},
     onToggleDebugMode: () -> Unit = {},
@@ -857,6 +901,7 @@ private fun ChatPane(
                     message = message,
                     engine = engine,
                     isA2uiDebugMode = showDebugControls && isA2uiDebugMode,
+                    isRichUiEnabled = isRichUiEnabled,
                     onAction = onAction,
                     onPhotoClick = onPhotoClick
                 )
@@ -1023,6 +1068,7 @@ private fun ChatMessageItem(
     message: TagAlongMessage,
     engine: A2UIRendererEngine,
     isA2uiDebugMode: Boolean = false,
+    isRichUiEnabled: Boolean = true,
     onAction: (A2UIAction) -> Unit,
     onPhotoClick: (String) -> Unit = {}
 ) {
@@ -1100,41 +1146,43 @@ private fun ChatMessageItem(
             }
         }
 
-        if (message.surfaceIds.isNotEmpty()) {
-            message.surfaceIds.forEach { surfaceId ->
+        if (isRichUiEnabled) {
+            if (message.surfaceIds.isNotEmpty()) {
+                message.surfaceIds.forEach { surfaceId ->
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        engine.RenderSurface(
+                            surfaceId = surfaceId,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    if (isA2uiDebugMode && !message.a2uiPayload.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        val surfaceJson = remember(message.a2uiPayload, surfaceId) {
+                            extractSurfaceJsonForDebug(message.a2uiPayload, surfaceId)
+                        }
+                        A2uiDebugJsonCard(
+                            label = surfaceId,
+                            rawJson = surfaceJson
+                        )
+                    }
+                }
+            } else if (message.a2uiPayload != null) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Box(modifier = Modifier.fillMaxWidth()) {
                     engine.RenderSurface(
-                        surfaceId = surfaceId,
+                        payloadJson = message.a2uiPayload,
+                        onAction = onAction,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
-                if (isA2uiDebugMode && !message.a2uiPayload.isNullOrBlank()) {
+                if (isA2uiDebugMode) {
                     Spacer(modifier = Modifier.height(6.dp))
-                    val surfaceJson = remember(message.a2uiPayload, surfaceId) {
-                        extractSurfaceJsonForDebug(message.a2uiPayload, surfaceId)
-                    }
                     A2uiDebugJsonCard(
-                        label = surfaceId,
-                        rawJson = surfaceJson
+                        label = "payload",
+                        rawJson = message.a2uiPayload
                     )
                 }
-            }
-        } else if (message.a2uiPayload != null) {
-            Spacer(modifier = Modifier.height(8.dp))
-            Box(modifier = Modifier.fillMaxWidth()) {
-                engine.RenderSurface(
-                    payloadJson = message.a2uiPayload,
-                    onAction = onAction,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-            if (isA2uiDebugMode) {
-                Spacer(modifier = Modifier.height(6.dp))
-                A2uiDebugJsonCard(
-                    label = "payload",
-                    rawJson = message.a2uiPayload
-                )
             }
         }
     }
