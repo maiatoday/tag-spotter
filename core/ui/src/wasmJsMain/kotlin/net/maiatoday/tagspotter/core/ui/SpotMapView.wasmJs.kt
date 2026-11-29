@@ -72,6 +72,7 @@ actual fun SpotMapView(
 
     val zoomInt = currentZoom.toInt()
     val numTiles = (1 shl zoomInt)
+    val highlightColor = MaterialTheme.colorScheme.primary
 
     val tileUrlBase = if (useDarkMap) {
         "https://a.basemaps.cartocdn.com/dark_all"
@@ -167,7 +168,7 @@ actual fun SpotMapView(
                                 val sCenterY = cHeight / 2f
                                 
                                 var markerClicked = false
-                                for (marker in markers) {
+                                for (marker in markers.sortedByDescending { it.isSelected }) {
                                     val mTileX = lonToTileX(marker.longitude, zoomInt)
                                     val mTileY = latToTileY(marker.latitude, zoomInt)
                                     val mPx = sCenterX + (mTileX - cTileX).toFloat() * TILE_SIZE
@@ -219,17 +220,40 @@ actual fun SpotMapView(
                         )
                     }
 
-                    // Draw Map Markers
-                    for (marker in markers) {
+                    // Draw Map Markers (draw selected markers last so they render on top)
+                    for (marker in markers.sortedBy { it.isSelected }) {
                         val mTileX = lonToTileX(marker.longitude, zoomInt)
                         val mTileY = latToTileY(marker.latitude, zoomInt)
                         val mx = screenCenterX + (mTileX - cTileX).toFloat() * TILE_SIZE
                         val my = screenCenterY + (mTileY - cTileY).toFloat() * TILE_SIZE
 
+                        val outerRadius = if (marker.isSelected) 14f else 12f
+                        val coreRadius = if (marker.isSelected) 5.5f else 5f
+
+                        if (marker.isSelected) {
+                            drawCircle(
+                                color = highlightColor.copy(alpha = 0.28f),
+                                radius = 23f,
+                                center = Offset(mx, my)
+                            )
+                            drawCircle(
+                                color = highlightColor,
+                                radius = 19f,
+                                center = Offset(mx, my),
+                                style = Stroke(width = 3.5f)
+                            )
+                            drawCircle(
+                                color = Color.White,
+                                radius = 16f,
+                                center = Offset(mx, my),
+                                style = Stroke(width = 2.5f)
+                            )
+                        }
+
                         // Shadow
                         drawCircle(
                             color = Color(0x40000000),
-                            radius = 12f,
+                            radius = outerRadius,
                             center = Offset(mx + 2f, my + 2f)
                         )
 
@@ -241,14 +265,14 @@ actual fun SpotMapView(
                         }
                         drawCircle(
                             color = pinColor,
-                            radius = 12f,
+                            radius = outerRadius,
                             center = Offset(mx, my)
                         )
 
                         // Pin Core
                         drawCircle(
                             color = Color.White,
-                            radius = 5f,
+                            radius = coreRadius,
                             center = Offset(mx, my)
                         )
                     }

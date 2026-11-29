@@ -1216,7 +1216,8 @@ class TagAlongViewModelTest {
             A2UIAction.ViewOnMap(
                 latitude = 52.5251,
                 longitude = 13.4021,
-                title = "Cyber Samurai"
+                title = "Cyber Samurai",
+                spotId = "spot-cyber-1"
             )
         )
         advanceUntilIdle()
@@ -1224,6 +1225,7 @@ class TagAlongViewModelTest {
         assertEquals(52.5251, viewModel.uiState.value.mapCenterLat, 0.0001)
         assertEquals(13.4021, viewModel.uiState.value.mapCenterLng, 0.0001)
         assertEquals("Cyber Samurai", viewModel.uiState.value.focusedTitle)
+        assertEquals("spot-cyber-1", viewModel.uiState.value.focusedMapTarget?.spotId)
 
         // Emit NavigateToStop directly
         viewModel.handleAction(
@@ -1236,13 +1238,18 @@ class TagAlongViewModelTest {
         )
         advanceUntilIdle()
 
-        assertEquals(
-            listOf<TagAlongNavEvent>(
-                TagAlongNavEvent.ViewOnMainMap(52.5251, 13.4021),
-                TagAlongNavEvent.ViewOnMainMap(52.5015, 13.4190)
-            ),
-            navEvents
-        )
+        assertEquals(2, navEvents.size)
+        val firstEvent = navEvents[0] as TagAlongNavEvent.ViewOnMainMap
+        assertEquals(52.5251, firstEvent.target.latitude, 0.0001)
+        assertEquals(13.4021, firstEvent.target.longitude, 0.0001)
+        assertEquals("Cyber Samurai", firstEvent.target.title)
+        assertEquals("spot-cyber-1", firstEvent.target.spotId)
+
+        val secondEvent = navEvents[1] as TagAlongNavEvent.ViewOnMainMap
+        assertEquals(52.5015, secondEvent.target.latitude, 0.0001)
+        assertEquals(13.4190, secondEvent.target.longitude, 0.0001)
+        assertEquals("Stop #2: Astronaut Cosmonaut", secondEvent.target.title)
+        assertTrue(secondEvent.target.requestId > firstEvent.target.requestId)
         collectJob.cancel()
     }
 

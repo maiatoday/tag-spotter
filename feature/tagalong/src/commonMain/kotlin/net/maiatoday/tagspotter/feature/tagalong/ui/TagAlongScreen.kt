@@ -106,6 +106,7 @@ import net.maiatoday.tagspotter.core.a2ui.A2UIRendererEngine
 import net.maiatoday.tagspotter.core.a2ui.engine.KmpA2UIEngine
 import net.maiatoday.tagspotter.core.database.ChatSession
 import net.maiatoday.tagspotter.core.database.epochMillis
+import net.maiatoday.tagspotter.core.ui.MapFocusTarget
 import net.maiatoday.tagspotter.core.ui.MapMarker
 import net.maiatoday.tagspotter.core.ui.image.ZoomableImageOverlay
 import net.maiatoday.tagspotter.core.ui.image.formatImageModel
@@ -477,7 +478,7 @@ fun TagAlongScreen(
     onMenuClick: (() -> Unit)? = null,
     onPickPhoto: ((onPicked: (String) -> Unit) -> Unit)? = null,
     onOpenSpotDetail: ((Long) -> Unit)? = null,
-    onViewOnMainMap: ((Double, Double) -> Unit)? = null,
+    onViewOnMainMap: ((MapFocusTarget) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val activeViewModel = menuState.viewModel
@@ -501,7 +502,7 @@ fun TagAlongScreen(
                 }
                 is TagAlongNavEvent.ViewOnMainMap -> {
                     if (!currentIsWideLayout) {
-                        currentOnViewOnMainMap?.invoke(event.latitude, event.longitude)
+                        currentOnViewOnMainMap?.invoke(event.target)
                     }
                 }
             }
@@ -581,7 +582,7 @@ fun TagAlongScreenContent(
     onClearPhoto: () -> Unit,
     onPickPhoto: () -> Unit,
     onOpenSpotDetail: ((Long) -> Unit)? = null,
-    onViewOnMainMap: ((Double, Double) -> Unit)? = null,
+    onViewOnMainMap: ((MapFocusTarget) -> Unit)? = null,
     onWideLayoutChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -666,6 +667,7 @@ fun TagAlongScreenContent(
                     MapPane(
                         latitude = if (uiState.hasExplicitMapFocus) uiState.mapCenterLat else null,
                         longitude = if (uiState.hasExplicitMapFocus) uiState.mapCenterLng else null,
+                        focusTarget = uiState.focusedMapTarget,
                         zoomLevel = uiState.mapZoom,
                         focusedTitle = uiState.focusedTitle,
                         extraMarkers = uiState.mapMarkers,
@@ -1192,6 +1194,7 @@ private fun ChatMessageItem(
 private fun MapPane(
     latitude: Double?,
     longitude: Double?,
+    focusTarget: MapFocusTarget?,
     zoomLevel: Double,
     focusedTitle: String,
     extraMarkers: List<MapMarker>,
@@ -1270,6 +1273,7 @@ private fun MapPane(
                 onSpotClick = onSpotClick,
                 initialLatitude = latitude,
                 initialLongitude = longitude,
+                focusTarget = focusTarget,
                 zoomLevel = zoomLevel,
                 extraMarkers = extraMarkers,
                 applyStatusBarInsets = false,

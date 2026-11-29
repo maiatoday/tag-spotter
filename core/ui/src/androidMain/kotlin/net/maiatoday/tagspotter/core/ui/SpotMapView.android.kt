@@ -61,6 +61,7 @@ actual fun SpotMapView(
 ) {
     val context = LocalContext.current
     val categoryColors = MaterialTheme.categoryColors
+    val highlightColor = MaterialTheme.colorScheme.primary.toArgb()
     val mapView = remember(context) {
         MapView(context)
     }
@@ -139,8 +140,8 @@ actual fun SpotMapView(
                 map.overlays.add(circle)
             }
 
-            // Add pins
-            markers.forEach { mapMarker ->
+            // Add pins (draw selected markers last so they render on top)
+            markers.sortedBy { it.isSelected }.forEach { mapMarker ->
                 val markerColor = if (mapMarker.status == "erased") {
                     Color.Gray.toArgb()
                 } else {
@@ -148,7 +149,14 @@ actual fun SpotMapView(
                 }
                 val marker = Marker(map).apply {
                     position = GeoPoint(mapMarker.latitude, mapMarker.longitude)
-                    icon = createPinDrawable(map.context, markerColor, mapMarker.isStarred, mapMarker.isPublicCommunity)
+                    icon = createPinDrawable(
+                        context = map.context,
+                        colorSource = markerColor,
+                        isStarred = mapMarker.isStarred,
+                        isPublicCommunity = mapMarker.isPublicCommunity,
+                        isSelected = mapMarker.isSelected,
+                        highlightColor = highlightColor
+                    )
                     setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
                     title = mapMarker.title
                     
@@ -170,10 +178,12 @@ private fun createPinDrawable(
     context: Context,
     colorSource: Int,
     isStarred: Boolean,
-    isPublicCommunity: Boolean = false
+    isPublicCommunity: Boolean = false,
+    isSelected: Boolean = false,
+    highlightColor: Int = android.graphics.Color.WHITE
 ): Drawable {
     val density = context.resources.displayMetrics.density
-    val size = (36 * density).toInt()
+    val size = ((if (isSelected) 48 else 36) * density).toInt()
     
     val bitmap = createBitmap(size, size)
     val canvas = Canvas(bitmap)
@@ -185,13 +195,40 @@ private fun createPinDrawable(
     }
 
     val centerX = size / 2f
-    val centerY = size / 2.5f
-    val radius = size / 3.5f
+    val centerY = if (isSelected) size * 0.42f else size / 2.5f
+    val radius = if (isSelected) size / 3.8f else size / 3.5f
+
+    if (isSelected) {
+        val glowPaint = Paint().apply {
+            isAntiAlias = true
+            color = highlightColor
+            alpha = 72
+            style = Paint.Style.FILL
+        }
+        canvas.drawCircle(centerX, centerY, radius + 7.5f * density, glowPaint)
+
+        val outerRingPaint = Paint().apply {
+            isAntiAlias = true
+            color = highlightColor
+            style = Paint.Style.STROKE
+            strokeWidth = 3.0f * density
+        }
+        canvas.drawCircle(centerX, centerY, radius + 4.5f * density, outerRingPaint)
+
+        val innerHaloPaint = Paint().apply {
+            isAntiAlias = true
+            color = android.graphics.Color.WHITE
+            style = Paint.Style.STROKE
+            strokeWidth = 2.0f * density
+        }
+        canvas.drawCircle(centerX, centerY, radius + 2.2f * density, innerHaloPaint)
+    }
+
     canvas.drawCircle(centerX, centerY, radius, paint)
 
     val path = Path().apply {
         moveTo(centerX - radius * 0.8f, centerY + radius * 0.5f)
-        lineTo(centerX, size * 0.9f)
+        lineTo(centerX, size * 0.92f)
         lineTo(centerX + radius * 0.8f, centerY + radius * 0.5f)
         close()
     }

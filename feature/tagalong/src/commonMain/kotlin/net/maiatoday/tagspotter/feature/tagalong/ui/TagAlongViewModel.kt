@@ -44,6 +44,7 @@ import net.maiatoday.tagspotter.core.model.Spot
 import net.maiatoday.tagspotter.core.model.generateUuid
 import net.maiatoday.tagspotter.core.photo.PhotoProcessor
 import net.maiatoday.tagspotter.core.sync.HybridSpotRepository
+import net.maiatoday.tagspotter.core.ui.MapFocusTarget
 import net.maiatoday.tagspotter.core.ui.MapMarker
 
 enum class TagAlongSender {
@@ -72,6 +73,7 @@ data class TagAlongUiState(
     val hasExplicitMapFocus: Boolean = false,
     val mapZoom: Double = 14.0,
     val focusedTitle: String = "Nearby Street Art",
+    val focusedMapTarget: MapFocusTarget? = null,
     val mapMarkers: List<MapMarker> = emptyList(),
     val inputText: String = "",
     val attachedPhotoUri: String? = null,
@@ -81,7 +83,7 @@ data class TagAlongUiState(
 
 sealed interface TagAlongNavEvent {
     data class OpenSpotDetail(val spotId: Long) : TagAlongNavEvent
-    data class ViewOnMainMap(val latitude: Double, val longitude: Double) : TagAlongNavEvent
+    data class ViewOnMainMap(val target: MapFocusTarget) : TagAlongNavEvent
 }
 
 fun interface TagAlongRunnerProvider {
@@ -124,6 +126,7 @@ class TagAlongViewModel(
 
     private var renderLoopJob: Job? = null
     private var outboundEventsJob: Job? = null
+    private var nextFocusRequestId: Long = 1L
 
     val activeSessionId: String
         get() = _uiState.value.sessionId
@@ -789,6 +792,13 @@ class TagAlongViewModel(
         when (action) {
             is A2UIAction.ViewOnMap -> {
                 if (action.latitude != 0.0 || action.longitude != 0.0) {
+                    val focusTarget = MapFocusTarget(
+                        latitude = action.latitude,
+                        longitude = action.longitude,
+                        title = action.title,
+                        spotId = action.spotId,
+                        requestId = nextFocusRequestId++
+                    )
                     _uiState.update { state ->
                         val markers = state.mapMarkers.toMutableList()
                         if (markers.none { it.latitude == action.latitude && it.longitude == action.longitude }) {
@@ -809,23 +819,36 @@ class TagAlongViewModel(
                             mapCenterLng = action.longitude,
                             hasExplicitMapFocus = true,
                             focusedTitle = action.title,
+                            focusedMapTarget = focusTarget,
                             mapMarkers = markers
                         )
                     }
-                    _navigationEvents.tryEmit(TagAlongNavEvent.ViewOnMainMap(action.latitude, action.longitude))
+                    _navigationEvents.tryEmit(TagAlongNavEvent.ViewOnMainMap(focusTarget))
                 }
             }
             is A2UIAction.NavigateToStop -> {
+                val stopTitle = "Stop #${action.stopIndex}: ${action.title}"
+                val focusTarget = if (action.latitude != 0.0 || action.longitude != 0.0) {
+                    MapFocusTarget(
+                        latitude = action.latitude,
+                        longitude = action.longitude,
+                        title = stopTitle,
+                        requestId = nextFocusRequestId++
+                    )
+                } else {
+                    null
+                }
                 _uiState.update { state ->
                     state.copy(
                         mapCenterLat = action.latitude,
                         mapCenterLng = action.longitude,
                         hasExplicitMapFocus = true,
-                        focusedTitle = "Stop #${action.stopIndex}: ${action.title}"
+                        focusedTitle = stopTitle,
+                        focusedMapTarget = focusTarget ?: state.focusedMapTarget
                     )
                 }
-                if (action.latitude != 0.0 || action.longitude != 0.0) {
-                    _navigationEvents.tryEmit(TagAlongNavEvent.ViewOnMainMap(action.latitude, action.longitude))
+                if (focusTarget != null) {
+                    _navigationEvents.tryEmit(TagAlongNavEvent.ViewOnMainMap(focusTarget))
                 }
             }
             is A2UIAction.StarSpot -> {
@@ -919,16 +942,25 @@ class TagAlongViewModel(
                             ?: action.context["lng"]?.toString()?.toDoubleOrNull()
                             ?: action.context["lon"]?.toString()?.toDoubleOrNull() ?: 0.0
                         val title = (action.context["title"] as? String) ?: "Selected Spot"
+                        val spotId = (action.context["spotId"] ?: action.context["uuid"] ?: action.context["id"])?.toString()
                         if (lat != 0.0 || lng != 0.0) {
+                            val focusTarget = MapFocusTarget(
+                                latitude = lat,
+                                longitude = lng,
+                                title = title,
+                                spotId = spotId,
+                                requestId = nextFocusRequestId++
+                            )
                             _uiState.update {
                                 it.copy(
                                     mapCenterLat = lat,
                                     mapCenterLng = lng,
                                     hasExplicitMapFocus = true,
-                                    focusedTitle = title
+                                    focusedTitle = title,
+                                    focusedMapTarget = focusTarget
                                 )
                             }
-                            _navigationEvents.tryEmit(TagAlongNavEvent.ViewOnMainMap(lat, lng))
+                            _navigationEvents.tryEmit(TagAlongNavEvent.ViewOnMainMap(focusTarget))
                         }
                     }
                     "openSpotDetail", "open_spot_detail", "openDetail" -> {
