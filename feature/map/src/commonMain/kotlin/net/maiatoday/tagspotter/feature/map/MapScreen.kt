@@ -39,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,6 +58,7 @@ import coil3.compose.AsyncImage
 import net.maiatoday.tagspotter.core.model.LocationUtils
 import net.maiatoday.tagspotter.core.ui.getCategoryInactiveStatusLabel
 import net.maiatoday.tagspotter.core.model.Spot
+import net.maiatoday.tagspotter.core.ui.MapFocusTarget
 import net.maiatoday.tagspotter.core.ui.SpotMapView
 import net.maiatoday.tagspotter.core.ui.MapMarker
 import net.maiatoday.tagspotter.core.ui.theme.categoryColors
@@ -76,6 +78,7 @@ fun MapScreen(
     modifier: Modifier = Modifier,
     initialLatitude: Double? = null,
     initialLongitude: Double? = null,
+    focusTarget: MapFocusTarget? = null,
     zoomLevel: Double = 14.0,
     extraMarkers: List<MapMarker> = emptyList(),
     applyStatusBarInsets: Boolean = true,
@@ -85,7 +88,14 @@ fun MapScreen(
     val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
     val spots by viewModel.spots.collectAsStateWithLifecycle()
     val selectedSpot by viewModel.selectedSpot.collectAsStateWithLifecycle()
+    val highlightedNonDbTarget by viewModel.highlightedNonDbTarget.collectAsStateWithLifecycle()
     val initialCenter by viewModel.initialMapCenter.collectAsStateWithLifecycle()
+
+    LaunchedEffect(focusTarget) {
+        if (focusTarget != null) {
+            viewModel.focusSpot(focusTarget)
+        }
+    }
 
     val activeFilterCenter by viewModel.activeFilterCenter.collectAsStateWithLifecycle()
     val activeRadiusMeters by viewModel.activeRadiusMeters.collectAsStateWithLifecycle()
@@ -105,8 +115,14 @@ fun MapScreen(
 
     var showFilterBottomSheet by remember { mutableStateOf(false) }
 
-    // Map DB spots to MapMarkers and append any non-duplicate extra markers (e.g. A2UI tour stops / suggestions)
-    val dbMarkers = spots.map { spotDetails ->
+    // Map DB spots to MapMarkers (keeping any active filters, while also showing the selected DB spot if filtered out)
+    val currentSelectedSpot = selectedSpot
+    val displaySpots = if (currentSelectedSpot != null && spots.none { it.spot.id == currentSelectedSpot.spot.id }) {
+        spots + currentSelectedSpot
+    } else {
+        spots
+    }
+    val dbMarkers = displaySpots.map { spotDetails ->
         MapMarker(
             id = spotDetails.spot.id,
             latitude = spotDetails.spot.latitude,
@@ -116,24 +132,51 @@ fun MapScreen(
             title = spotDetails.spot.category.replace("_", " ").replaceFirstChar { it.titlecase() },
             isStarred = spotDetails.spot.isStarred,
             isPublicCommunity = spotDetails.spot.isOtherUsersPublic(currentUserUid),
+            isSelected = currentSelectedSpot?.spot?.id == spotDetails.spot.id,
             onClick = {
                 viewModel.selectSpot(spotDetails)
             }
         )
     }
+    val currentNonDbTarget = highlightedNonDbTarget
     val additionalMarkers = extraMarkers.filter { extra ->
         dbMarkers.none { db ->
             abs(db.latitude - extra.latitude) < 1e-5 && abs(db.longitude - extra.longitude) < 1e-5
         }
+    }.map { extra ->
+        val matchesNonDbHighlight = currentNonDbTarget != null &&
+            abs(extra.latitude - currentNonDbTarget.latitude) < 1e-5 &&
+            abs(extra.longitude - currentNonDbTarget.longitude) < 1e-5
+        if (matchesNonDbHighlight) extra.copy(isSelected = true) else extra
     }
-    val markers = dbMarkers + additionalMarkers
+    val nonDbFallbackMarker = if (
+        currentNonDbTarget != null &&
+        dbMarkers.none { abs(it.latitude - currentNonDbTarget.latitude) < 1e-5 && abs(it.longitude - currentNonDbTarget.longitude) < 1e-5 } &&
+        additionalMarkers.none { abs(it.latitude - currentNonDbTarget.latitude) < 1e-5 && abs(it.longitude - currentNonDbTarget.longitude) < 1e-5 }
+    ) {
+        listOf(
+            MapMarker(
+                id = -1L,
+                latitude = currentNonDbTarget.latitude,
+                longitude = currentNonDbTarget.longitude,
+                category = "graffiti",
+                status = "active",
+                title = currentNonDbTarget.title ?: "Selected Spot",
+                isSelected = true,
+                onClick = {}
+            )
+        )
+    } else {
+        emptyList()
+    }
+    val markers = dbMarkers + additionalMarkers + nonDbFallbackMarker
 
     val latchedFallbackCenter = remember(initialCenter != null) { initialCenter }
 
-    val initialCenterState = if (initialLatitude != null && initialLongitude != null) {
-        MapPoint(initialLatitude, initialLongitude)
-    } else {
-        latchedFallbackCenter
+    val initialCenterState = when {
+        focusTarget != null -> MapPoint(focusTarget.latitude, focusTarget.longitude)
+        initialLatitude != null && initialLongitude != null -> MapPoint(initialLatitude, initialLongitude)
+        else -> latchedFallbackCenter
     }
 
     Box(

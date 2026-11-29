@@ -16,6 +16,7 @@ import net.maiatoday.tagspotter.core.settings.FilterManager
 import net.maiatoday.tagspotter.core.sync.AuthService
 import net.maiatoday.tagspotter.core.sync.FirebaseUserWrapper
 import net.maiatoday.tagspotter.core.sync.SyncManager
+import net.maiatoday.tagspotter.core.ui.MapFocusTarget
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -224,6 +225,94 @@ class MapViewModelTest {
 
             cancelAndConsumeRemainingEvents()
         }
+    }
+
+    @Test
+    fun testFocusSpotSelectsDbSpotEvenWhenFilteredOutAndPreservesFilters() = runTest {
+        val graffitiSpot = Spot(
+            id = 1L, uuid = "uuid-graffiti", latitude = 52.5200, longitude = 13.4050,
+            createdAt = 1000L, description = "Graffiti Spot", tags = emptyList(),
+            category = "graffiti", status = "active"
+        )
+        val sculptureSpot = Spot(
+            id = 2L, uuid = "uuid-sculpture", latitude = 52.5300, longitude = 13.4150,
+            createdAt = 2000L, description = "Sculpture Spot", tags = emptyList(),
+            category = "sculpture", status = "active"
+        )
+        repository.setSpots(
+            listOf(
+                SpotDetails(graffitiSpot, emptyList(), emptyList()),
+                SpotDetails(sculptureSpot, emptyList(), emptyList())
+            )
+        )
+
+        val viewModel = MapViewModel(repository, filterManager, settingsRepository, authService, syncManager)
+        // Filter to sculpture only so graffitiSpot is hidden by active filter
+        viewModel.selectCategory("sculpture")
+        assertEquals("sculpture", viewModel.selectedCategory.value)
+
+        // Focus the graffiti spot by UUID
+        viewModel.focusSpot(
+            MapFocusTarget(
+                latitude = 52.5200,
+                longitude = 13.4050,
+                title = "Graffiti Spot",
+                spotId = "uuid-graffiti",
+                requestId = 1L
+            )
+        )
+
+        // Selected spot is set (opens bottom card), filter stays intact, no non-DB highlight
+        assertEquals(1L, viewModel.selectedSpot.value?.spot?.id)
+        assertNull(viewModel.highlightedNonDbTarget.value)
+        assertEquals("sculpture", viewModel.selectedCategory.value)
+
+        // Dismissing clears selection, and re-sending the same requestId is ignored
+        viewModel.selectSpot(null)
+        assertNull(viewModel.selectedSpot.value)
+        viewModel.focusSpot(
+            MapFocusTarget(
+                latitude = 52.5200,
+                longitude = 13.4050,
+                title = "Graffiti Spot",
+                spotId = "uuid-graffiti",
+                requestId = 1L
+            )
+        )
+        assertNull(viewModel.selectedSpot.value)
+
+        // A new requestId re-selects the spot
+        viewModel.focusSpot(
+            MapFocusTarget(
+                latitude = 52.5200,
+                longitude = 13.4050,
+                title = "Graffiti Spot",
+                spotId = "uuid-graffiti",
+                requestId = 2L
+            )
+        )
+        assertEquals(1L, viewModel.selectedSpot.value?.spot?.id)
+    }
+
+    @Test
+    fun testFocusSpotNotInDbHighlightsWithoutOpeningDetailCard() = runTest {
+        val viewModel = MapViewModel(repository, filterManager, settingsRepository, authService, syncManager)
+
+        val nonDbTarget = MapFocusTarget(
+            latitude = 52.5100,
+            longitude = 13.4000,
+            title = "AI Tour Stop",
+            spotId = "unknown-id",
+            requestId = 10L
+        )
+        viewModel.focusSpot(nonDbTarget)
+
+        assertNull(viewModel.selectedSpot.value)
+        assertEquals(nonDbTarget, viewModel.highlightedNonDbTarget.value)
+
+        // Clearing selection clears the non-DB highlight
+        viewModel.selectSpot(null)
+        assertNull(viewModel.highlightedNonDbTarget.value)
     }
 }
 

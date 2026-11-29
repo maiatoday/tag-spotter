@@ -14,6 +14,7 @@ import androidx.navigation3.ui.NavDisplay
 import androidx.savedstate.serialization.SavedStateConfiguration
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
+import net.maiatoday.tagspotter.core.ui.MapFocusTarget
 import net.maiatoday.tagspotter.feature.detail.DetailScreen
 import net.maiatoday.tagspotter.feature.settings.SettingsScreen
 
@@ -30,7 +31,7 @@ fun MainNavigation(
     onGoogleSignInClick: (() -> Unit)? = null,
     tagAlongContent: (@Composable (
         onOpenSpotDetail: (Long) -> Unit,
-        onViewOnMainMap: (Double, Double) -> Unit,
+        onViewOnMainMap: (MapFocusTarget) -> Unit,
         onMenuClick: () -> Unit
     ) -> Unit)? = null,
     tagAlongDrawerContent: (@Composable (closeDrawer: () -> Unit) -> Unit)? = null

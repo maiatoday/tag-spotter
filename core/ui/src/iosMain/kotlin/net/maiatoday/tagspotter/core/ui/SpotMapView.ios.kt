@@ -8,6 +8,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.interop.UIKitView
+import platform.CoreGraphics.CGAffineTransformIdentity
+import platform.CoreGraphics.CGAffineTransformMakeScale
 import platform.CoreLocation.CLLocationCoordinate2DMake
 import platform.MapKit.MKAnnotationProtocol
 import platform.MapKit.MKAnnotationView
@@ -78,6 +80,9 @@ actual fun SpotMapView(
                 view.setRegion(region, animated = true)
             }
 
+            // Keep delegate up-to-date when markers change
+            view.delegate = delegate
+
             // Clear existing annotations and overlays
             view.removeAnnotations(view.annotations)
             view.removeOverlays(view.overlays)
@@ -89,9 +94,9 @@ actual fun SpotMapView(
                 view.addOverlay(circle)
             }
             
-            // Add annotations
-            markers.forEach { mapMarker ->
-                val annotation = MKPointAnnotation().apply {
+            // Add annotations (selected markers last so they appear on top)
+            markers.sortedBy { it.isSelected }.forEach { mapMarker ->
+                val annotation = SpotPointAnnotation(mapMarker).apply {
                     setCoordinate(CLLocationCoordinate2DMake(mapMarker.latitude, mapMarker.longitude))
                     setTitle(mapMarker.title)
                 }
@@ -101,6 +106,10 @@ actual fun SpotMapView(
         modifier = modifier
     )
 }
+
+private class SpotPointAnnotation(
+    val marker: MapMarker
+) : MKPointAnnotation()
 
 private class SpotMapViewDelegate(
     private val markers: List<MapMarker>
@@ -119,7 +128,8 @@ private class SpotMapViewDelegate(
         }
         
         // Customize pin color based on marker category
-        val marker = markers.find { it.title == viewForAnnotation.title }
+        val marker = (viewForAnnotation as? SpotPointAnnotation)?.marker
+            ?: markers.find { it.title == viewForAnnotation.title }
         if (marker != null) {
             val colorHex = if (marker.status == "erased") {
                 "#808080" // Gray
@@ -135,8 +145,23 @@ private class SpotMapViewDelegate(
                 }
             }
             annotationView.pinTintColor = colorFromHex(colorHex)
+            if (marker.isSelected) {
+                annotationView.transform = CGAffineTransformMakeScale(1.3, 1.3)
+                annotationView.layer.borderWidth = 2.5
+                annotationView.layer.borderColor = UIColor.whiteColor.CGColor
+                annotationView.layer.cornerRadius = 12.0
+            } else {
+                annotationView.transform = CGAffineTransformIdentity
+                annotationView.layer.borderWidth = 0.0
+                annotationView.layer.borderColor = null
+                annotationView.layer.cornerRadius = 0.0
+            }
         } else {
             annotationView.pinTintColor = UIColor.redColor
+            annotationView.transform = CGAffineTransformIdentity
+            annotationView.layer.borderWidth = 0.0
+            annotationView.layer.borderColor = null
+            annotationView.layer.cornerRadius = 0.0
         }
         
         return annotationView
@@ -144,7 +169,8 @@ private class SpotMapViewDelegate(
 
     override fun mapView(mapView: MKMapView, didSelectAnnotationView: MKAnnotationView) {
         val annotation = didSelectAnnotationView.annotation ?: return
-        val marker = markers.find { it.title == annotation.title }
+        val marker = (annotation as? SpotPointAnnotation)?.marker
+            ?: markers.find { it.title == annotation.title }
         marker?.onClick?.invoke()
     }
     

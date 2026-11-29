@@ -74,6 +74,7 @@ import net.maiatoday.tagspotter.feature.main.res.stringResource
 import net.maiatoday.tagspotter.feature.gallery.GalleryScreen
 import net.maiatoday.tagspotter.feature.gallery.GalleryViewModel
 import net.maiatoday.tagspotter.feature.gallery.res.rememberGalleryPlatformHelper
+import net.maiatoday.tagspotter.core.ui.MapFocusTarget
 import net.maiatoday.tagspotter.feature.map.MapScreen
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -96,13 +97,13 @@ fun MainContainer(
     modifier: Modifier = Modifier,
     tagAlongContent: (@Composable (
         onOpenSpotDetail: (Long) -> Unit,
-        onViewOnMainMap: (Double, Double) -> Unit,
+        onViewOnMainMap: (MapFocusTarget) -> Unit,
         onMenuClick: () -> Unit
     ) -> Unit)? = null,
     tagAlongDrawerContent: (@Composable (closeDrawer: () -> Unit) -> Unit)? = null,
     viewModel: MainViewModel = koinViewModel()
 ) {
-    var targetMapCenter by remember { mutableStateOf<Pair<Double, Double>?>(null) }
+    var targetMapFocus by remember { mutableStateOf<MapFocusTarget?>(null) }
     val scope = rememberCoroutineScope()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val showTestData by viewModel.showTestData.collectAsStateWithLifecycle()
@@ -623,10 +624,10 @@ fun MainContainer(
                             onImportPackDismiss = { showGalleryImportDialog = false },
                             showLoadedPacksDialog = showGalleryLoadedPacksDialog,
                             onLoadedPacksDismiss = { showGalleryLoadedPacksDialog = false },
-                            targetMapCenter = targetMapCenter,
+                            targetMapFocus = targetMapFocus,
                             tagAlongContent = tagAlongContent,
-                            onViewOnMainMap = { lat, lon ->
-                                targetMapCenter = Pair(lat, lon)
+                            onViewOnMainMap = { target ->
+                                targetMapFocus = target
                                 onSelectTab(Tab.Map)
                             }
                         )
@@ -805,10 +806,10 @@ fun MainContainer(
                             onImportPackDismiss = { showGalleryImportDialog = false },
                             showLoadedPacksDialog = showGalleryLoadedPacksDialog,
                             onLoadedPacksDismiss = { showGalleryLoadedPacksDialog = false },
-                            targetMapCenter = targetMapCenter,
+                            targetMapFocus = targetMapFocus,
                             tagAlongContent = tagAlongContent,
-                            onViewOnMainMap = { lat, lon ->
-                                targetMapCenter = Pair(lat, lon)
+                            onViewOnMainMap = { target ->
+                                targetMapFocus = target
                                 onSelectTab(Tab.Map)
                             }
                         )
@@ -857,13 +858,13 @@ private fun TabContent(
     onImportPackDismiss: () -> Unit,
     showLoadedPacksDialog: Boolean,
     onLoadedPacksDismiss: () -> Unit,
-    targetMapCenter: Pair<Double, Double>?,
+    targetMapFocus: MapFocusTarget?,
     tagAlongContent: (@Composable (
         onOpenSpotDetail: (Long) -> Unit,
-        onViewOnMainMap: (Double, Double) -> Unit,
+        onViewOnMainMap: (MapFocusTarget) -> Unit,
         onMenuClick: () -> Unit
     ) -> Unit)?,
-    onViewOnMainMap: (Double, Double) -> Unit
+    onViewOnMainMap: (MapFocusTarget) -> Unit
 ) {
     when (selectedTab) {
         Tab.Gallery -> GalleryScreen(
@@ -876,8 +877,7 @@ private fun TabContent(
         )
         Tab.Map -> MapScreen(
             onSpotClick = onSpotClick,
-            initialLatitude = targetMapCenter?.first,
-            initialLongitude = targetMapCenter?.second
+            focusTarget = targetMapFocus
         )
         Tab.TagAlong -> {
             if (tagAlongContent != null) {

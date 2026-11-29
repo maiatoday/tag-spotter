@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -21,7 +22,9 @@ import net.maiatoday.tagspotter.core.model.LocationUtils
 import net.maiatoday.tagspotter.core.settings.FilterManager
 import net.maiatoday.tagspotter.core.sync.AuthService
 import net.maiatoday.tagspotter.core.sync.SyncManager
+import net.maiatoday.tagspotter.core.ui.MapFocusTarget
 import net.maiatoday.tagspotter.feature.gallery.EmojiSearchMap
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 class MapViewModel(
@@ -48,6 +51,11 @@ class MapViewModel(
 
     private val _selectedSpot = MutableStateFlow<SpotDetails?>(null)
     val selectedSpot: StateFlow<SpotDetails?> = _selectedSpot.asStateFlow()
+
+    private val _highlightedNonDbTarget = MutableStateFlow<MapFocusTarget?>(null)
+    val highlightedNonDbTarget: StateFlow<MapFocusTarget?> = _highlightedNonDbTarget.asStateFlow()
+
+    private var lastHandledFocusRequestId: Long = -1L
 
     val selectedCategory: StateFlow<String> = filterManager.selectedCategory
     val activeFilterCenter: StateFlow<FilterCenter?> = filterManager.activeFilterCenter
@@ -186,6 +194,40 @@ class MapViewModel(
 
     fun selectSpot(spot: SpotDetails?) {
         _selectedSpot.value = spot
+        _highlightedNonDbTarget.value = null
+    }
+
+    fun focusSpot(target: MapFocusTarget) {
+        if (target.requestId != 0L && target.requestId == lastHandledFocusRequestId) return
+        lastHandledFocusRequestId = target.requestId
+
+        viewModelScope.launch {
+            val allSpots = repository.getAllSpots().first()
+            val trimmedId = target.spotId?.trim()?.takeIf { it.isNotEmpty() }
+            val numericId = trimmedId?.toLongOrNull()
+
+            val matchedById = if (trimmedId != null) {
+                allSpots.firstOrNull { detail ->
+                    (numericId != null && numericId > 0L && detail.spot.id == numericId) ||
+                        detail.spot.uuid == trimmedId
+                }
+            } else {
+                null
+            }
+
+            val matchedSpot = matchedById ?: allSpots.firstOrNull { detail ->
+                abs(detail.spot.latitude - target.latitude) < 1e-5 &&
+                    abs(detail.spot.longitude - target.longitude) < 1e-5
+            }
+
+            if (matchedSpot != null) {
+                _selectedSpot.value = matchedSpot
+                _highlightedNonDbTarget.value = null
+            } else {
+                _selectedSpot.value = null
+                _highlightedNonDbTarget.value = target
+            }
+        }
     }
 
     fun selectSource(source: String) {
