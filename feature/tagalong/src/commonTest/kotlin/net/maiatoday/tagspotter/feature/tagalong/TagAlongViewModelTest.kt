@@ -1821,7 +1821,13 @@ class TagAlongViewModelTest {
         val coordinatesReply = """
             Coordinates:
             ```json
-            {"latitude": 52.4972, "longitude": 13.2415}
+            {"label": "surfaceId", "latitude": 52.4972, "longitude": 13.2415}
+            ```
+            ```a2ui
+            ${TagAlongMockFixtures.SPOT_DOSSIER_JSON}
+            ```
+            ```a2ui
+            ${TagAlongMockFixtures.SPOT_DOSSIER_JSON}
             ```
         """.trimIndent()
         val plainRunner = TagAlongAgentFactory.createRunner(
@@ -1839,11 +1845,61 @@ class TagAlongViewModelTest {
         advanceUntilIdle()
 
         val agentMsg = viewModel.uiState.value.messages.last { it.sender == TagAlongSender.AGENT }
+        val text = assertNotNull(agentMsg.text)
         assertTrue(
-            agentMsg.text?.contains("52.4972") == true && agentMsg.text?.contains("13.2415") == true,
-            "Expected ordinary fenced JSON coordinates to be preserved in plain mode, got: ${agentMsg.text}"
+            text.contains("52.4972") && text.contains("13.2415"),
+            "Expected ordinary fenced JSON coordinates (even with 'surfaceId' value) to be preserved, got: $text"
+        )
+        assertFalse(
+            text.contains("createSurface"),
+            "Expected all A2UI fences to be stripped in plain mode, got: $text"
         )
         assertNull(agentMsg.a2uiPayload)
         assertTrue(agentMsg.surfaceIds.isEmpty())
+    }
+
+    @Test
+    fun testPlainTextModeErrorPathKeepsA2uiFiltered() = runTest(testDispatcher) {
+        val failingModel = object : Model {
+            override val name: String = "failing-plain-model"
+            override fun generateContent(request: LlmRequest, stream: Boolean): Flow<LlmResponse> = flow {
+                emit(
+                    LlmResponse(
+                        content = Content(
+                            role = "model",
+                            parts = listOf(
+                                Part(
+                                    text = "Partial reply\n```a2ui\n${TagAlongMockFixtures.SPOT_DOSSIER_JSON}\n```"
+                                )
+                            )
+                        ),
+                        partial = true
+                    )
+                )
+                throw RuntimeException("stream interrupted")
+            }
+        }
+        val plainRunner = TagAlongAgentFactory.createRunner(
+            TagAlongAgentFactory.createAgent(failingModel, enableRichUi = false)
+        )
+        val viewModel = TagAlongViewModel(
+            runner = plainRunner,
+            chatRepository = FakeChatRepository(),
+            initialSessionId = "plain-error-filter-session"
+        )
+        advanceUntilIdle()
+
+        viewModel.setRichUiEnabled(false)
+        viewModel.sendMessage("Show nearby art")
+        advanceUntilIdle()
+
+        val agentMsg = viewModel.uiState.value.messages.last { it.sender == TagAlongSender.AGENT }
+        val text = assertNotNull(agentMsg.text)
+        assertTrue(text.contains("Partial reply"))
+        assertTrue(text.contains("stream interrupted"))
+        assertFalse(
+            text.contains("createSurface"),
+            "Expected error handler in plain mode not to restore raw A2UI fence, got: $text"
+        )
     }
 }

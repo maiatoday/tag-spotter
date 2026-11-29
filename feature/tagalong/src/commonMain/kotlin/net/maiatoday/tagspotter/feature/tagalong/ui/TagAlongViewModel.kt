@@ -721,10 +721,15 @@ class TagAlongViewModel(
                 )
             } catch (e: Exception) {
                 val errorMsg = "⚠️ Unable to reach TagAlong agent (${e.message ?: "network error"}). Switched to offline mode."
+                val safeAccumulated = if (richUiEnabled) {
+                    accumulated
+                } else {
+                    extractTextAndA2UIPayload(accumulated, requireRecognizedA2ui = true).first
+                }
                 _uiState.update { state ->
                     val updated = state.messages.map { msg ->
                         if (msg.id == agentMsgId) {
-                            msg.copy(text = if (accumulated.isNotBlank()) "$accumulated\n\n$errorMsg" else errorMsg)
+                            msg.copy(text = if (safeAccumulated.isNotBlank()) "$safeAccumulated\n\n$errorMsg" else errorMsg)
                         } else msg
                     }
                     state.copy(
@@ -1280,13 +1285,22 @@ class TagAlongViewModel(
         else -> JsonPrimitive(toString())
     }
 
-    private fun isRecognizedA2uiEnvelope(candidate: String): Boolean =
-        candidate.contains("\"createSurface\"") ||
-            candidate.contains("\"updateComponents\"") ||
-            candidate.contains("\"updateDataModel\"") ||
-            candidate.contains("\"deleteSurface\"") ||
-            candidate.contains("\"catalogId\"") ||
-            candidate.contains("\"surfaceId\"")
+    private fun isA2uiEnvelopeObject(obj: JsonObject): Boolean =
+        obj["createSurface"] is JsonObject ||
+            obj["updateComponents"] is JsonObject ||
+            obj["updateDataModel"] is JsonObject ||
+            obj["deleteSurface"] is JsonObject
+
+    private fun isRecognizedA2uiEnvelope(candidate: String): Boolean {
+        val parsed = runCatching {
+            lenientJson.parseToJsonElement(candidate)
+        }.getOrNull() ?: return false
+        return when (parsed) {
+            is JsonObject -> isA2uiEnvelopeObject(parsed)
+            is JsonArray -> parsed.isNotEmpty() && parsed.all { it is JsonObject && isA2uiEnvelopeObject(it) }
+            else -> false
+        }
+    }
 
     private fun extractTextAndA2UIPayload(
         fullText: String,
@@ -1296,20 +1310,47 @@ class TagAlongViewModel(
         if (trimmed.isEmpty()) return Pair("", null)
 
         val fenceRegex = Regex("```(json|a2ui)?\\s*([\\s\\S]*?)```", RegexOption.IGNORE_CASE)
+
+        if (requireRecognizedA2ui) {
+            val cleanedFences = fenceRegex.replace(trimmed) { match ->
+                val fenceLang = match.groupValues[1].trim()
+                val jsonCandidate = match.groupValues[2].trim()
+                val isJsonContainer = (jsonCandidate.startsWith("{") && jsonCandidate.endsWith("}")) ||
+                    (jsonCandidate.startsWith("[") && jsonCandidate.endsWith("]"))
+                val isA2ui = isJsonContainer && (
+                    fenceLang.equals("a2ui", ignoreCase = true) ||
+                        isRecognizedA2uiEnvelope(jsonCandidate)
+                    )
+                if (isA2ui) "" else match.value
+            }.trim()
+
+            val firstBrace = cleanedFences.indexOf('{')
+            val firstBracket = cleanedFences.indexOf('[')
+            val startIdx = when {
+                firstBrace >= 0 && firstBracket >= 0 -> minOf(firstBrace, firstBracket)
+                firstBrace >= 0 -> firstBrace
+                firstBracket >= 0 -> firstBracket
+                else -> -1
+            }
+            if (startIdx >= 0) {
+                val candidate = cleanedFences.substring(startIdx).trim()
+                val isJsonContainer = (candidate.startsWith("{") && candidate.endsWith("}")) ||
+                    (candidate.startsWith("[") && candidate.endsWith("]"))
+                if (isJsonContainer && isRecognizedA2uiEnvelope(candidate)) {
+                    return Pair(cleanedFences.substring(0, startIdx).trim(), null)
+                }
+            }
+            return Pair(cleanedFences, null)
+        }
+
         val match = fenceRegex.find(trimmed)
         if (match != null) {
-            val fenceLang = match.groupValues[1].trim()
             val jsonCandidate = match.groupValues[2].trim()
             if ((jsonCandidate.startsWith("{") && jsonCandidate.endsWith("}")) ||
                 (jsonCandidate.startsWith("[") && jsonCandidate.endsWith("]"))
             ) {
-                val isA2ui = !requireRecognizedA2ui ||
-                    fenceLang.equals("a2ui", ignoreCase = true) ||
-                    isRecognizedA2uiEnvelope(jsonCandidate)
-                if (isA2ui) {
-                    val prose = trimmed.removeRange(match.range).trim()
-                    return Pair(prose, jsonCandidate)
-                }
+                val prose = trimmed.removeRange(match.range).trim()
+                return Pair(prose, jsonCandidate)
             }
         }
 
@@ -1327,13 +1368,9 @@ class TagAlongViewModel(
             if ((candidate.startsWith("{") && candidate.endsWith("}")) ||
                 (candidate.startsWith("[") && candidate.endsWith("]"))
             ) {
-                val isA2ui = if (requireRecognizedA2ui) {
-                    isRecognizedA2uiEnvelope(candidate)
-                } else {
-                    candidate.contains("\"type\"") || candidate.contains("\"component\"") ||
-                        isRecognizedA2uiEnvelope(candidate) || candidate.contains("\"version\"")
-                }
-                if (isA2ui) {
+                if (candidate.contains("\"type\"") || candidate.contains("\"component\"") ||
+                    isRecognizedA2uiEnvelope(candidate) || candidate.contains("\"version\"")
+                ) {
                     val prose = trimmed.substring(0, startIdx).trim()
                     return Pair(prose, candidate)
                 }
@@ -1593,6 +1630,7 @@ class TagAlongViewModel(
 
     companion object {
         const val ADK_USER_ID = "tagalong-user"
+        private val lenientJson = Json { ignoreUnknownKeys = true; isLenient = true }
         private const val LEGACY_WELCOME_TEXT =
             "Hey! I'm **TagAlong**, your Street Art Companion. Ask me for nearby murals, generate a curated walking tour, test your graffiti style knowledge, or select a mock card below!"
         private const val DEFAULT_WELCOME_TEXT =
