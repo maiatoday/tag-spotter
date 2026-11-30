@@ -2056,4 +2056,146 @@ class TagAlongViewModelTest {
             "Expected recreated ViewModel to reseed cached rich runner with plain reply, got: $contents"
         )
     }
+
+    @Test
+    fun testFilterByStyleOfflineRendersMatchingSpotCards() = runTest(testDispatcher) {
+        val chatRepo = FakeChatRepository()
+        val spotRepo = FakeSpotRepository()
+        spotRepo.saveSpot(
+            spot = Spot(
+                uuid = "spot-stencil-1",
+                latitude = 52.52,
+                longitude = 13.40,
+                createdAt = 1_749_945_600_000L,
+                description = "Midnight Stencil Fox",
+                tags = listOf("stencil", "neon"),
+                category = "graffiti",
+                status = "active",
+                artists = listOf("Inkie")
+            ),
+            imagePath = "/img/fox.jpg",
+            thumbnailPath = "/img/fox-thumb.jpg"
+        )
+        val noOpSync = object : SyncManager {
+            override val isSyncing: StateFlow<Boolean> = MutableStateFlow(false)
+            override suspend fun syncNow() {}
+            override fun startRealtimeSync(userId: String) {}
+            override fun stopRealtimeSync() {}
+            override suspend fun deleteSpot(uuid: String) {}
+            override suspend fun sharePack(title: String, description: String, authorName: String, spots: List<SpotDetails>): String = ""
+            override suspend fun importPackByCode(code: String): SharedPack = SharedPack("", "", "", "", emptyList())
+            override suspend fun saveImportedPack(sharedPack: SharedPack) {}
+            override suspend fun fetchPublicSpots(minLat: Double, maxLat: Double, minLon: Double, maxLon: Double): List<SpotDetails> = emptyList()
+        }
+        val hybridRepo = HybridSpotRepository(spotRepo, noOpSync)
+
+        val viewModel = TagAlongViewModel(
+            runner = null,
+            chatRepository = chatRepo,
+            hybridSpotRepository = hybridRepo,
+            initialSessionId = "filter-style-offline-session"
+        )
+        advanceUntilIdle()
+
+        viewModel.handleAction(
+            A2UIAction.ClientEvent(
+                name = "filter_by_style",
+                surfaceId = "artist-bio-1",
+                context = mapOf("style" to "stencil")
+            )
+        )
+        advanceUntilIdle()
+
+        val lastMsg = viewModel.uiState.value.messages.last()
+        assertEquals(TagAlongSender.AGENT, lastMsg.sender)
+        assertTrue(lastMsg.text!!.contains("stencil"))
+        val payload = assertNotNull(lastMsg.a2uiPayload)
+        assertTrue(payload.contains("\"SpotCard\""))
+        assertTrue(payload.contains("spot-stencil-1"))
+        assertTrue(payload.contains("Midnight Stencil Fox"))
+    }
+
+    @Test
+    fun testFilterByStyleOfflineWithNoMatchesShowsHelpfulMessage() = runTest(testDispatcher) {
+        val chatRepo = FakeChatRepository()
+        val viewModel = TagAlongViewModel(
+            runner = null,
+            chatRepository = chatRepo,
+            hybridSpotRepository = null,
+            initialSessionId = "filter-style-empty-session"
+        )
+        advanceUntilIdle()
+
+        viewModel.handleAction(
+            A2UIAction.ClientEvent(
+                name = "filter_by_style",
+                surfaceId = "artist-bio-1",
+                context = mapOf("style" to "wildstyle")
+            )
+        )
+        advanceUntilIdle()
+
+        val lastMsg = viewModel.uiState.value.messages.last()
+        assertEquals(TagAlongSender.AGENT, lastMsg.sender)
+        assertTrue(lastMsg.text!!.contains("wildstyle"))
+        assertNull(lastMsg.a2uiPayload)
+    }
+
+    @Test
+    fun testFilterByStylePlainTextModeListsMatchingSpotsWithoutA2ui() = runTest(testDispatcher) {
+        val chatRepo = FakeChatRepository()
+        val spotRepo = FakeSpotRepository()
+        spotRepo.saveSpot(
+            spot = Spot(
+                uuid = "spot-neon-1",
+                latitude = 52.52,
+                longitude = 13.40,
+                createdAt = 1_749_945_600_000L,
+                description = "Glowing Alley Owl",
+                tags = listOf("neon"),
+                category = "graffiti",
+                status = "active",
+                artists = listOf("Volt")
+            ),
+            imagePath = "",
+            thumbnailPath = ""
+        )
+        val noOpSync = object : SyncManager {
+            override val isSyncing: StateFlow<Boolean> = MutableStateFlow(false)
+            override suspend fun syncNow() {}
+            override fun startRealtimeSync(userId: String) {}
+            override fun stopRealtimeSync() {}
+            override suspend fun deleteSpot(uuid: String) {}
+            override suspend fun sharePack(title: String, description: String, authorName: String, spots: List<SpotDetails>): String = ""
+            override suspend fun importPackByCode(code: String): SharedPack = SharedPack("", "", "", "", emptyList())
+            override suspend fun saveImportedPack(sharedPack: SharedPack) {}
+            override suspend fun fetchPublicSpots(minLat: Double, maxLat: Double, minLon: Double, maxLon: Double): List<SpotDetails> = emptyList()
+        }
+        val hybridRepo = HybridSpotRepository(spotRepo, noOpSync)
+
+        val viewModel = TagAlongViewModel(
+            runner = null,
+            chatRepository = chatRepo,
+            hybridSpotRepository = hybridRepo,
+            initialSessionId = "filter-style-plain-session"
+        )
+        advanceUntilIdle()
+        viewModel.setRichUiEnabled(false)
+
+        viewModel.handleAction(
+            A2UIAction.ClientEvent(
+                name = "filter_by_style",
+                surfaceId = "artist-bio-1",
+                context = mapOf("style" to "neon")
+            )
+        )
+        advanceUntilIdle()
+
+        val lastMsg = viewModel.uiState.value.messages.last()
+        assertEquals(TagAlongSender.AGENT, lastMsg.sender)
+        val text = assertNotNull(lastMsg.text)
+        assertTrue(text.contains("Glowing Alley Owl"))
+        assertTrue(text.contains("Volt"))
+        assertNull(lastMsg.a2uiPayload)
+    }
 }
