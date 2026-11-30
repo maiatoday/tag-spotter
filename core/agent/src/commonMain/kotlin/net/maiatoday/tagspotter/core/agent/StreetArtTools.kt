@@ -154,7 +154,7 @@ class StreetArtTools(
                 category = detail.spot.category,
                 tags = detail.spot.tags,
                 description = detail.spot.description,
-                imageUrl = detail.images.firstOrNull()?.thumbnailPath ?: "",
+                imageUrl = resolvePrimaryImageUrl(detail),
                 isEditable = hybridSpotRepository.canEdit(detail.spot)
             )
         }
@@ -189,7 +189,7 @@ class StreetArtTools(
                 longitude = detail.spot.longitude,
                 estimatedMinutes = stopMinutes,
                 description = detail.spot.description.ifBlank { "Striking street art piece" },
-                imageUrl = detail.images.firstOrNull()?.thumbnailPath ?: ""
+                imageUrl = resolvePrimaryImageUrl(detail)
             )
         }
         return json.encodeToString(
@@ -224,14 +224,10 @@ class StreetArtTools(
             .map { detail ->
                 val derivedTitle = detail.spot.description.lines().firstOrNull()?.trim()?.take(40)
                     ?.ifBlank { "Untitled Mural" } ?: "Untitled Mural"
-                val primaryImage = detail.images.firstOrNull { it.isMain } ?: detail.images.firstOrNull()
-                val imageUrl = primaryImage?.let { img ->
-                    img.displayThumbnailPath.ifBlank { img.displayImagePath }
-                } ?: ""
                 ArtistArtworkDto(
                     spotId = detail.spot.uuid,
                     title = derivedTitle,
-                    imageUrl = imageUrl,
+                    imageUrl = resolvePrimaryImageUrl(detail),
                     latitude = detail.spot.latitude,
                     longitude = detail.spot.longitude
                 )
@@ -363,7 +359,7 @@ class StreetArtTools(
                     description = bestMatch.spot.description,
                     latitude = bestMatch.spot.latitude,
                     longitude = bestMatch.spot.longitude,
-                    imageUrl = bestMatch.images.firstOrNull()?.thumbnailPath ?: "",
+                    imageUrl = resolvePrimaryImageUrl(bestMatch),
                     isEditable = hybridSpotRepository.canEdit(bestMatch.spot)
                 )
             )
@@ -556,6 +552,35 @@ class StreetArtTools(
         return json.encodeToString(dto)
     }
 
+    private fun resolvePrimaryImageUrl(detail: SpotDetails): String {
+        val primaryImage = detail.images.firstOrNull { it.isMain } ?: detail.images.firstOrNull() ?: return ""
+        val rawThumb = primaryImage.thumbnailPath.trim()
+        val rawImg = primaryImage.imagePath.trim()
+        val rawRemote = primaryImage.remoteThumbnailUrl.trim()
+
+        if (rawThumb.isNotEmpty() && !rawThumb.isRemoteOrPlatformUri() && localFileExists(rawThumb)) {
+            return rawThumb
+        }
+        if (rawImg.isNotEmpty() && !rawImg.isRemoteOrPlatformUri() && localFileExists(rawImg)) {
+            return rawImg
+        }
+        if (rawRemote.isRemoteOrDataUrl()) return rawRemote
+        if (rawThumb.isRemoteOrDataUrl()) return rawThumb
+        if (rawImg.isRemoteOrDataUrl()) return rawImg
+        if (rawThumb.isPlatformUri()) return rawThumb
+        if (rawImg.isPlatformUri()) return rawImg
+        return rawThumb.ifBlank { rawImg.ifBlank { rawRemote } }
+    }
+
+    private fun String.isRemoteOrDataUrl(): Boolean =
+        startsWith("http://") || startsWith("https://") || startsWith("data:")
+
+    private fun String.isPlatformUri(): Boolean =
+        startsWith("content://") || startsWith("android.resource://")
+
+    private fun String.isRemoteOrPlatformUri(): Boolean =
+        isRemoteOrDataUrl() || isPlatformUri()
+
     companion object {
         private const val MAX_ARTIST_ARTWORKS = 8
         private const val MILLIS_PER_DAY = 86_400_000L
@@ -566,3 +591,5 @@ class StreetArtTools(
 }
 
 expect fun StreetArtTools.toTools(): List<BaseTool>
+
+internal expect fun localFileExists(rawPath: String): Boolean

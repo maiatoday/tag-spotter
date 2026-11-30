@@ -562,6 +562,48 @@ class StreetArtToolsTest {
     }
 
     @Test
+    fun resolvePrimaryImageUrl_fallsBackToRemoteThumbnailAndImagePathAcrossTools() = runTest {
+        val syncedSpot = SpotDetails(
+            spot = Spot(
+                id = 99L,
+                uuid = "mini-diorama",
+                latitude = 52.52,
+                longitude = 13.40,
+                createdAt = 1000L,
+                description = "Mini Diorama",
+                tags = listOf("miniature", "diorama"),
+                category = "sculpture",
+                status = "active",
+                artists = listOf("TinyArtist"),
+                isPublic = true
+            ),
+            images = listOf(
+                SpotImage(
+                    id = 1L,
+                    spotId = 99L,
+                    imagePath = "/data/user/0/net.maiatoday.tagspotter/files/mini.jpg",
+                    thumbnailPath = "/data/user/0/net.maiatoday.tagspotter/files/thumbs/mini.jpg",
+                    remoteThumbnailUrl = "https://storage.googleapis.com/spots/mini-diorama.jpg",
+                    timestamp = 1000L,
+                    isMain = true
+                )
+            ),
+            notes = emptyList()
+        )
+        val tools = StreetArtTools(HybridSpotRepository(FakeSpotRepository(listOf(syncedSpot)), FakeSyncManager(emptyList())))
+
+        val nearby = json.decodeFromString<List<SpotSummaryDto>>(tools.getNearbySpots(52.52, 13.40, 500.0))
+        assertEquals("https://storage.googleapis.com/spots/mini-diorama.jpg", nearby.single().imageUrl)
+
+        val tour = json.decodeFromString<TourPlanDto>(tools.generateWalkingTour(52.52, 13.40, maxStops = 1))
+        assertEquals("https://storage.googleapis.com/spots/mini-diorama.jpg", tour.stops.single().imageUrl)
+
+        val identified = json.decodeFromString<MuralIdentificationDto>(tools.identifyMuralByPhoto("mini diorama sculpture", 52.52, 13.40))
+        assertTrue(identified.matched)
+        assertEquals("https://storage.googleapis.com/spots/mini-diorama.jpg", identified.imageUrl)
+    }
+
+    @Test
     fun toTools_generatesExpectedAdkTools() {
         val tools = createTools()
         val adkTools = tools.toTools()

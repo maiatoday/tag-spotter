@@ -5,10 +5,23 @@ import com.google.adk.kt.runners.Runner
 import com.google.adk.kt.tools.BaseTool
 import com.google.firebase.Firebase as FirebaseApp
 import com.google.firebase.ai.ai
+import java.io.File
+import java.net.URI
 import net.maiatoday.tagspotter.core.location.LocationProvider
 import net.maiatoday.tagspotter.core.sync.HybridSpotRepository
 
 actual fun StreetArtTools.toTools(): List<BaseTool> = generatedTools()
+
+internal actual fun localFileExists(rawPath: String): Boolean {
+    val cleanPath = when {
+        rawPath.startsWith("file:") -> runCatching { File(URI(rawPath)).path }.getOrNull()
+            ?: rawPath.removePrefix("file://").removePrefix("file:")
+        else -> rawPath
+    }
+    if (cleanPath.isBlank()) return false
+    val file = File(cleanPath)
+    return file.exists() && file.isFile
+}
 
 fun createAndroidFirebaseModel(
     modelName: String = TagAlongAgentFactory.DEFAULT_MODEL_NAME

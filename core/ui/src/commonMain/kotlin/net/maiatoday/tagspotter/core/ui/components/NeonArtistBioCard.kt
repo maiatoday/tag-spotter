@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import net.maiatoday.tagspotter.core.ui.chips.NeonTagChip
+import net.maiatoday.tagspotter.core.ui.image.formatImageModel
 
 data class NeonArtworkThumbnail(
     val id: String,
@@ -72,8 +74,9 @@ fun NeonArtistBioCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (!avatarUrl.isNullOrBlank()) {
+                    val avatarModel = remember(avatarUrl) { formatImageModel(avatarUrl, "") }
                     AsyncImage(
-                        model = avatarUrl,
+                        model = avatarModel,
                         contentDescription = artistName,
                         modifier = Modifier
                             .size(56.dp)
@@ -163,8 +166,9 @@ fun NeonArtistBioCard(
                                 }
                         ) {
                             if (artwork.imageUrl.isNotBlank()) {
+                                val artworkModel = remember(artwork.imageUrl) { formatImageModel(artwork.imageUrl, "") }
                                 AsyncImage(
-                                    model = artwork.imageUrl,
+                                    model = artworkModel,
                                     contentDescription = artwork.title,
                                     modifier = Modifier
                                         .size(100.dp)
