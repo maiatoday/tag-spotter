@@ -1,6 +1,7 @@
 package net.maiatoday.tagspotter.feature.tagalong.di
 
 import com.google.adk.kt.runners.Runner
+import net.maiatoday.tagspotter.core.agent.ChatTitleGenerator
 import net.maiatoday.tagspotter.core.location.LocationProvider
 import net.maiatoday.tagspotter.core.photo.PhotoProcessor
 import net.maiatoday.tagspotter.core.sync.HybridSpotRepository
@@ -18,7 +19,8 @@ val tagalongModule: Module = module {
             locationProvider = getOrNull<LocationProvider>(),
             hybridSpotRepository = getOrNull<HybridSpotRepository>(),
             photoProcessor = getOrNull<PhotoProcessor>(),
-            runnerProvider = getOrNull<TagAlongRunnerProvider>()
+            runnerProvider = getOrNull<TagAlongRunnerProvider>(),
+            chatTitleGenerator = getOrNull<ChatTitleGenerator>()
         )
     }
 }

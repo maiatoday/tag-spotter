@@ -12,6 +12,8 @@ import com.google.adk.kt.runners.Runner
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import net.maiatoday.tagspotter.core.a2ui.engine.KmpA2UIEngine
+import net.maiatoday.tagspotter.core.agent.ChatTitleGenerator
+import net.maiatoday.tagspotter.core.agent.createDesktopChatTitleGenerator
 import net.maiatoday.tagspotter.core.agent.createDesktopTagAlongRunner
 import net.maiatoday.tagspotter.core.location.LocationProvider
 import net.maiatoday.tagspotter.core.settings.SecretsProvider
@@ -85,6 +87,10 @@ val desktopAgentModule =
                     }
                 }
             }
+        }
+        single<ChatTitleGenerator> {
+            val secretsProvider = get<SecretsProvider>()
+            createDesktopChatTitleGenerator(apiKeyProvider = { secretsProvider.getGeminiApiKey() })
         }
     }
 

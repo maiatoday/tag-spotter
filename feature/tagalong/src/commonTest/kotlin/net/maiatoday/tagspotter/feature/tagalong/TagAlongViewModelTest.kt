@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import net.maiatoday.tagspotter.core.a2ui.A2UIAction
@@ -30,6 +31,8 @@ import net.maiatoday.tagspotter.core.a2ui.A2UIRendererEngine
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import net.maiatoday.tagspotter.core.agent.StreetArtTools
+import net.maiatoday.tagspotter.core.agent.ChatTitleFormatter
+import net.maiatoday.tagspotter.core.agent.ChatTitleGenerator
 import net.maiatoday.tagspotter.core.agent.TagAlongAgentFactory
 import net.maiatoday.tagspotter.core.database.ChatMessage
 import net.maiatoday.tagspotter.core.database.ChatSession
@@ -2575,5 +2578,128 @@ class TagAlongViewModelTest {
         assertTrue(
             viewModel.uiState.value.messages.any { it.text?.contains("only update spots that you own") == true }
         )
+    }
+
+    @Test
+    fun testFirstUserTypedInteractionGeneratesAiTitleOnce() = runTest(testDispatcher) {
+        val chatRepo = FakeChatRepository()
+        val generatedInputs = mutableListOf<String>()
+        val titleGenerator = ChatTitleGenerator { input ->
+            generatedInputs.add(input)
+            "Kreuzberg Mural Walk"
+        }
+
+        val viewModel = TagAlongViewModel(
+            runner = null,
+            chatRepository = chatRepo,
+            initialSessionId = "title-session-1",
+            chatTitleGenerator = titleGenerator
+        )
+        advanceUntilIdle()
+
+        assertEquals(ChatTitleFormatter.DEFAULT_CHAT_TITLE, chatRepo.getSessionById("title-session-1")?.title)
+
+        // First typed message triggers title generation
+        viewModel.sendMessage(text = "Can you show me murals in Kreuzberg?")
+        advanceUntilIdle()
+
+        assertEquals("Kreuzberg Mural Walk", chatRepo.getSessionById("title-session-1")?.title)
+        assertEquals(listOf("Can you show me murals in Kreuzberg?"), generatedInputs)
+
+        // Second typed message must NOT re-trigger title generation
+        viewModel.sendMessage(text = "What about Friedrichshain?")
+        advanceUntilIdle()
+
+        assertEquals("Kreuzberg Mural Walk", chatRepo.getSessionById("title-session-1")?.title)
+        assertEquals(1, generatedInputs.size)
+    }
+
+    @Test
+    fun testPhotoOnlyFirstMessageWaitsForFirstUserTypedInteraction() = runTest(testDispatcher) {
+        val chatRepo = FakeChatRepository()
+        val generatedInputs = mutableListOf<String>()
+        val titleGenerator = ChatTitleGenerator { input ->
+            generatedInputs.add(input)
+            "Neon Fox Mural ID"
+        }
+
+        val viewModel = TagAlongViewModel(
+            runner = null,
+            chatRepository = chatRepo,
+            initialSessionId = "photo-first-session",
+            chatTitleGenerator = titleGenerator
+        )
+        advanceUntilIdle()
+
+        // Photo-only message should NOT trigger naming
+        viewModel.sendMessage(text = "", photoUri = "file:///tmp/fox.jpg")
+        advanceUntilIdle()
+
+        assertEquals(ChatTitleFormatter.DEFAULT_CHAT_TITLE, chatRepo.getSessionById("photo-first-session")?.title)
+        assertTrue(generatedInputs.isEmpty())
+
+        // First typed message triggers naming
+        viewModel.sendMessage(text = "Who painted this neon fox mural?")
+        advanceUntilIdle()
+
+        assertEquals("Neon Fox Mural ID", chatRepo.getSessionById("photo-first-session")?.title)
+        assertEquals(listOf("Who painted this neon fox mural?"), generatedInputs)
+    }
+
+    @Test
+    fun testFallbackTitleUsedWhenOfflineOrTitleGeneratorFails() = runTest(testDispatcher) {
+        val chatRepo = FakeChatRepository()
+        val failingGenerator = ChatTitleGenerator { throw IllegalStateException("offline") }
+
+        val viewModel = TagAlongViewModel(
+            runner = null,
+            chatRepository = chatRepo,
+            initialSessionId = "fallback-title-session",
+            chatTitleGenerator = failingGenerator
+        )
+        advanceUntilIdle()
+
+        viewModel.sendMessage(text = "Hey TagAlong, show me Banksy pieces in Bristol?")
+        advanceUntilIdle()
+
+        assertEquals("Banksy pieces in Bristol", chatRepo.getSessionById("fallback-title-session")?.title)
+    }
+
+    @Test
+    fun testManualRenameUpdatesTitleAndPreventsInFlightAiOverwrite() = runTest(testDispatcher) {
+        val chatRepo = FakeChatRepository()
+        val gate = CompletableDeferred<String?>()
+        val slowGenerator = ChatTitleGenerator { gate.await() }
+
+        val viewModel = TagAlongViewModel(
+            runner = null,
+            chatRepository = chatRepo,
+            initialSessionId = "manual-rename-session",
+            chatTitleGenerator = slowGenerator
+        )
+        advanceUntilIdle()
+
+        viewModel.sendMessage(text = "Find murals around East Side Gallery")
+        runCurrent()
+
+        // Fallback title applied immediately while AI is in flight
+        assertEquals(
+            "Find murals around East Side Gallery",
+            chatRepo.getSessionById("manual-rename-session")?.title
+        )
+
+        // User manually renames the session before AI finishes
+        viewModel.renameSession("manual-rename-session", "  Berlin Weekend Route  ")
+        // Blank rename should be ignored
+        viewModel.renameSession("manual-rename-session", "   ")
+        advanceUntilIdle()
+
+        assertEquals("Berlin Weekend Route", chatRepo.getSessionById("manual-rename-session")?.title)
+
+        // Even if the slow AI call now completes, it must not overwrite the manual rename
+        gate.complete("East Side Gallery Murals")
+        advanceUntilIdle()
+
+        assertEquals("Berlin Weekend Route", chatRepo.getSessionById("manual-rename-session")?.title)
     }
 }

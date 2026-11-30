@@ -29,6 +29,18 @@ fun createAndroidFirebaseModel(
     return Firebase.create(modelName, FirebaseApp.ai)
 }
 
+fun createAndroidChatTitleGenerator(
+    modelName: String = TagAlongAgentFactory.DEFAULT_MODEL_NAME
+): ChatTitleGenerator {
+    val lock = Any()
+    var cachedModel: Firebase? = null
+    return LlmChatTitleGenerator {
+        synchronized(lock) {
+            cachedModel ?: createAndroidFirebaseModel(modelName).also { cachedModel = it }
+        }
+    }
+}
+
 fun createAndroidTagAlongRunner(
     hybridSpotRepository: HybridSpotRepository,
     locationProvider: LocationProvider? = null,

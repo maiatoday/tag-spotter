@@ -14,6 +14,8 @@ import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
 import com.google.adk.kt.runners.Runner
 import net.maiatoday.tagspotter.core.a2ui.engine.getJetpackHybridCatalogSchemaJson
+import net.maiatoday.tagspotter.core.agent.ChatTitleGenerator
+import net.maiatoday.tagspotter.core.agent.createAndroidChatTitleGenerator
 import net.maiatoday.tagspotter.core.agent.createAndroidTagAlongRunner
 import net.maiatoday.tagspotter.core.location.LocationProvider
 import net.maiatoday.tagspotter.feature.main.initKoin
@@ -53,6 +55,9 @@ val androidAgentModule = module {
                 }
             }
         }
+    }
+    single<ChatTitleGenerator> {
+        createAndroidChatTitleGenerator()
     }
 }
 

@@ -30,6 +30,26 @@ fun createDesktopGeminiModel(
     return Gemini(client = client, name = modelName)
 }
 
+fun createDesktopChatTitleGenerator(
+    apiKeyProvider: () -> String,
+    modelName: String = TagAlongAgentFactory.DEFAULT_MODEL_NAME
+): ChatTitleGenerator {
+    val lock = Any()
+    var cachedKey: String? = null
+    var cachedModel: Gemini? = null
+    return LlmChatTitleGenerator {
+        val currentKey = apiKeyProvider().trim()
+        if (currentKey.isBlank()) return@LlmChatTitleGenerator null
+        synchronized(lock) {
+            if (cachedKey != currentKey) {
+                cachedKey = currentKey
+                cachedModel = null
+            }
+            cachedModel ?: createDesktopGeminiModel(currentKey, modelName).also { cachedModel = it }
+        }
+    }
+}
+
 fun createDesktopTagAlongRunner(
     apiKey: String,
     hybridSpotRepository: HybridSpotRepository,
