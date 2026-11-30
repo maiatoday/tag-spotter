@@ -41,6 +41,7 @@ import net.maiatoday.tagspotter.core.database.ChatSession
 import net.maiatoday.tagspotter.core.database.epochMillis
 import net.maiatoday.tagspotter.core.location.LocationProvider
 import net.maiatoday.tagspotter.core.model.Spot
+import net.maiatoday.tagspotter.core.model.SpotDetails
 import net.maiatoday.tagspotter.core.model.generateUuid
 import net.maiatoday.tagspotter.core.photo.PhotoProcessor
 import net.maiatoday.tagspotter.core.sync.HybridSpotRepository
@@ -1111,6 +1112,12 @@ class TagAlongViewModel(
                             }
                         }
                     }
+                    "filter_by_style", "filterByStyle" -> {
+                        val style = action.context["style"]?.toString()?.trim().orEmpty()
+                        if (style.isNotBlank()) {
+                            handleFilterByStyle(style, action)
+                        }
+                    }
                     else -> {
                         if (resolveRunner() != null) {
                             forwardClientEventToRunner(
@@ -1167,6 +1174,153 @@ class TagAlongViewModel(
                 _navigationEvents.emit(TagAlongNavEvent.OpenSpotDetail(localId))
             }
         }
+    }
+
+    private fun handleFilterByStyle(style: String, action: A2UIAction.ClientEvent) {
+        viewModelScope.launch {
+            val allSpots = hybridSpotRepository?.let { repo ->
+                runCatching { repo.getAllSpots() }.getOrDefault(emptyList())
+            }.orEmpty()
+
+            val matching = allSpots.filter { detail ->
+                detail.spot.tags.any { it.trim().equals(style, ignoreCase = true) } ||
+                    detail.spot.category.trim().equals(style, ignoreCase = true)
+            }.distinctBy { it.spot.uuid }
+
+            if (matching.isNotEmpty()) {
+                val topMatches = matching.take(MAX_STYLE_FILTER_RESULTS)
+                val introText = if (matching.size > topMatches.size) {
+                    "Showing ${topMatches.size} of ${matching.size} cataloged spots tagged **$style**:"
+                } else {
+                    "Found ${matching.size} cataloged spot(s) matching **$style**:"
+                }
+
+                if (_uiState.value.isRichUiEnabled) {
+                    val now = epochMillis()
+                    val surfaceId = "style-filter-$now"
+                    val payload = buildStyleFilterA2uiPayload(surfaceId, topMatches)
+                    val surfaceIds = if (engine != null) {
+                        runCatching { engine!!.processProtocolMessage(payload) }.getOrDefault(emptyList())
+                    } else emptyList()
+                    syncMapWithA2UI(payload)
+
+                    val agentMsg = TagAlongMessage(
+                        id = "msg-style-$now",
+                        sender = TagAlongSender.AGENT,
+                        text = introText,
+                        a2uiPayload = payload,
+                        surfaceIds = surfaceIds,
+                        timestamp = now
+                    )
+                    _uiState.update { it.copy(messages = it.messages + agentMsg) }
+                    chatRepository.insertMessage(
+                        ChatMessage(
+                            sessionId = _uiState.value.sessionId,
+                            sender = "agent",
+                            text = introText,
+                            a2uiPayloadJson = payload,
+                            timestamp = now
+                        )
+                    )
+                } else {
+                    val lines = topMatches.joinToString("\n") { detail ->
+                        val title = detail.spot.description.lines().firstOrNull()?.trim()?.take(40)
+                            ?.ifBlank { "Untitled Mural" } ?: "Untitled Mural"
+                        val artist = detail.spot.artists.firstOrNull()?.ifBlank { "Unknown Artist" } ?: "Unknown Artist"
+                        "- **$title** by $artist"
+                    }
+                    appendLocalAgentFeedback("$introText\n$lines")
+                }
+                return@launch
+            }
+
+            if (resolveRunner() != null) {
+                forwardClientEventToRunner(
+                    eventName = action.name,
+                    surfaceId = action.surfaceId,
+                    context = action.context
+                )
+            } else {
+                appendLocalAgentFeedback("No cataloged spots found matching style '$style' yet.")
+            }
+        }
+    }
+
+    private fun buildStyleFilterA2uiPayload(surfaceId: String, spots: List<SpotDetails>): String {
+        val spotComponents = spots.mapIndexed { idx, detail ->
+            val componentId = if (spots.size == 1) "root" else "style_spot_$idx"
+            val title = detail.spot.description.lines().firstOrNull()?.trim()?.take(40)
+                ?.ifBlank { "Untitled Mural" } ?: "Untitled Mural"
+            val artist = detail.spot.artists.firstOrNull()?.ifBlank { "Unknown Artist" } ?: "Unknown Artist"
+            val primaryImage = detail.images.firstOrNull { it.isMain } ?: detail.images.firstOrNull()
+            val imageUrl = primaryImage?.let { img ->
+                img.displayThumbnailPath.ifBlank { img.displayImagePath }
+            } ?: ""
+
+            JsonObject(
+                mapOf(
+                    "id" to JsonPrimitive(componentId),
+                    "type" to JsonPrimitive("SpotCard"),
+                    "properties" to JsonObject(
+                        mapOf(
+                            "spotId" to JsonPrimitive(detail.spot.uuid),
+                            "title" to JsonPrimitive(title),
+                            "artist" to JsonPrimitive(artist),
+                            "imageUrl" to JsonPrimitive(imageUrl),
+                            "tags" to JsonArray(detail.spot.tags.map { JsonPrimitive(it) }),
+                            "latitude" to JsonPrimitive(detail.spot.latitude),
+                            "longitude" to JsonPrimitive(detail.spot.longitude),
+                            "isStarred" to JsonPrimitive(detail.spot.isStarred),
+                            "isSaved" to JsonPrimitive(true)
+                        )
+                    )
+                )
+            )
+        }
+
+        val components = if (spots.size == 1) {
+            spotComponents
+        } else {
+            val childIds = spots.indices.map { JsonPrimitive("style_spot_$it") }
+            val rootColumn = JsonObject(
+                mapOf(
+                    "id" to JsonPrimitive("root"),
+                    "type" to JsonPrimitive("Column"),
+                    "properties" to JsonObject(
+                        mapOf("children" to JsonArray(childIds))
+                    )
+                )
+            )
+            listOf(rootColumn) + spotComponents
+        }
+
+        val envelopes = JsonArray(
+            listOf(
+                JsonObject(
+                    mapOf(
+                        "version" to JsonPrimitive("v0.9"),
+                        "createSurface" to JsonObject(
+                            mapOf(
+                                "surfaceId" to JsonPrimitive(surfaceId),
+                                "catalogId" to JsonPrimitive("net.maiatoday.tagspotter.hybrid")
+                            )
+                        )
+                    )
+                ),
+                JsonObject(
+                    mapOf(
+                        "version" to JsonPrimitive("v0.9"),
+                        "updateComponents" to JsonObject(
+                            mapOf(
+                                "surfaceId" to JsonPrimitive(surfaceId),
+                                "components" to JsonArray(components)
+                            )
+                        )
+                    )
+                )
+            )
+        )
+        return envelopes.toString()
     }
 
     private fun appendLocalAgentFeedback(text: String) {
@@ -1735,6 +1889,7 @@ class TagAlongViewModel(
 
     companion object {
         const val ADK_USER_ID = "tagalong-user"
+        private const val MAX_STYLE_FILTER_RESULTS = 5
         private val lenientJson = Json { ignoreUnknownKeys = true; isLenient = true }
         private val lastRunnerBySession = mutableMapOf<String, Runner>()
         private val usedRunnersBySession = mutableMapOf<String, MutableSet<Runner>>()

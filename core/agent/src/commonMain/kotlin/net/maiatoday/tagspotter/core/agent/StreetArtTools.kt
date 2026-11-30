@@ -9,6 +9,7 @@ import kotlinx.serialization.json.Json
 import net.maiatoday.tagspotter.core.database.epochMillis
 import net.maiatoday.tagspotter.core.location.LocationProvider
 import net.maiatoday.tagspotter.core.model.Spot
+import net.maiatoday.tagspotter.core.model.SpotDetails
 import net.maiatoday.tagspotter.core.sync.HybridSpotRepository
 
 @Serializable
@@ -46,11 +47,21 @@ data class TourPlanDto(
 )
 
 @Serializable
+data class ArtistArtworkDto(
+    val spotId: String,
+    val title: String,
+    val imageUrl: String = "",
+    val latitude: Double = 0.0,
+    val longitude: Double = 0.0
+)
+
+@Serializable
 data class ArtistBioDto(
     val artistName: String,
     val knownStyles: List<String>,
     val muralCount: Int,
-    val notableMurals: List<String>,
+    val activeYears: String? = null,
+    val artworks: List<ArtistArtworkDto> = emptyList(),
     val bioSummary: String
 )
 
@@ -172,32 +183,122 @@ class StreetArtTools(
 
     @Tool(
         name = "getArtistBio",
-        description = "Retrieves background, artistic style, notable works, and bio for a specific street artist."
+        description = "Retrieves background, artistic style, active years, and cataloged artworks for a specific street artist."
     )
     suspend fun getArtistBio(
         @Param(description = "Name of the artist or graffiti crew") artistName: String
     ): String {
-        val allSpots = hybridSpotRepository.getAllSpots()
-        val artistSpots = allSpots.filter { detail ->
-            detail.spot.artists.any { it.contains(artistName, ignoreCase = true) }
+        val query = artistName.trim()
+        val allSpots = if (query.isNotEmpty()) hybridSpotRepository.getAllSpots() else emptyList()
+        val artistSpots = matchSpotsForArtist(allSpots, query)
+
+        val tags = artistSpots.flatMap { it.spot.tags }
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinctBy { it.lowercase() }
+
+        val artworks = artistSpots
+            .distinctBy { it.spot.uuid }
+            .take(MAX_ARTIST_ARTWORKS)
+            .map { detail ->
+                val derivedTitle = detail.spot.description.lines().firstOrNull()?.trim()?.take(40)
+                    ?.ifBlank { "Untitled Mural" } ?: "Untitled Mural"
+                val primaryImage = detail.images.firstOrNull { it.isMain } ?: detail.images.firstOrNull()
+                val imageUrl = primaryImage?.let { img ->
+                    img.displayThumbnailPath.ifBlank { img.displayImagePath }
+                } ?: ""
+                ArtistArtworkDto(
+                    spotId = detail.spot.uuid,
+                    title = derivedTitle,
+                    imageUrl = imageUrl,
+                    latitude = detail.spot.latitude,
+                    longitude = detail.spot.longitude
+                )
+            }
+
+        val activeYears = deriveActiveYears(artistSpots)
+        val summary = if (artistSpots.isNotEmpty()) {
+            val stylePhrase = if (tags.isNotEmpty()) {
+                ", known for styles including ${tags.take(3).joinToString(", ")}"
+            } else ""
+            val yearsPhrase = if (activeYears != null) " (active $activeYears)" else ""
+            "$query$yearsPhrase is an urban artist with ${artistSpots.size} cataloged piece(s)$stylePhrase."
+        } else {
+            "No cataloged spots found for $query in the local or public database yet."
         }
-        val tags = artistSpots.flatMap { it.spot.tags }.distinct()
-        val titles = artistSpots.map { detail ->
-            detail.spot.description.lines().firstOrNull()?.trim()?.take(40)?.ifBlank { "Untitled Mural" } ?: "Untitled Mural"
-        }.distinct()
 
         val bio = ArtistBioDto(
-            artistName = artistName,
-            knownStyles = if (tags.isNotEmpty()) tags else listOf("Contemporary Muralism", "Graffiti Art"),
+            artistName = query.ifEmpty { artistName },
+            knownStyles = tags,
             muralCount = artistSpots.size,
-            notableMurals = titles.take(5),
-            bioSummary = if (artistSpots.isNotEmpty()) {
-                "$artistName is an urban artist with ${artistSpots.size} cataloged piece(s) in this city, known for styles including ${tags.take(3).joinToString(", ")}."
-            } else {
-                "$artistName is an active urban street artist known for impactful outdoor pieces."
-            }
+            activeYears = activeYears,
+            artworks = artworks,
+            bioSummary = summary
         )
         return json.encodeToString(bio)
+    }
+
+    private fun matchSpotsForArtist(
+        allSpots: List<SpotDetails>,
+        query: String
+    ): List<SpotDetails> {
+        if (query.isBlank()) return emptyList()
+
+        // 1. Exact case-insensitive match first.
+        val exactMatches = allSpots.filter { detail ->
+            detail.spot.artists.any { it.trim().equals(query, ignoreCase = true) }
+        }
+        if (exactMatches.isNotEmpty()) return exactMatches
+
+        // 2. Word-boundary match so short names like "Blu" don't false-match "Blue Sky".
+        val boundaryRegex = Regex("(?:^|\\W)${Regex.escape(query)}(?:$|\\W)", RegexOption.IGNORE_CASE)
+        val boundaryMatches = allSpots.filter { detail ->
+            detail.spot.artists.any { boundaryRegex.containsMatchIn(it.trim()) }
+        }
+        if (boundaryMatches.isNotEmpty()) return boundaryMatches
+
+        // 3. Substring fallback only for longer queries to avoid short-name collisions.
+        if (query.length >= 4) {
+            return allSpots.filter { detail ->
+                detail.spot.artists.any { it.contains(query, ignoreCase = true) }
+            }
+        }
+        return emptyList()
+    }
+
+    private fun deriveActiveYears(
+        spots: List<SpotDetails>
+    ): String? {
+        if (spots.isEmpty()) return null
+        val years = spots.flatMap { detail ->
+            val fromArtworkDate = YEAR_REGEX.findAll(detail.spot.artworkDate)
+                .mapNotNull { it.value.toIntOrNull() }
+                .toList()
+            if (fromArtworkDate.isNotEmpty()) {
+                fromArtworkDate
+            } else {
+                epochMillisToUtcYear(detail.spot.createdAt)?.let(::listOf) ?: emptyList()
+            }
+        }
+        if (years.isEmpty()) return null
+        val minYear = years.min()
+        val maxYear = years.max()
+        return if (minYear == maxYear) "$minYear" else "$minYear-$maxYear"
+    }
+
+    private fun epochMillisToUtcYear(epochMillis: Long): Int? {
+        if (epochMillis < MIN_REALISTIC_EPOCH_MILLIS) return null
+        // Howard Hinnant's civil_from_days algorithm (exact UTC Gregorian year, zero deps).
+        val days = epochMillis / MILLIS_PER_DAY
+        val z = days + 719468L
+        val era = (if (z >= 0) z else z - 146096L) / 146097L
+        val doe = z - era * 146097L
+        val yoe = (doe - doe / 1460L + doe / 36524L - doe / 146096L) / 365L
+        val y = yoe + era * 400L
+        val doy = doe - (365L * yoe + yoe / 4L - yoe / 100L)
+        val mp = (5L * doy + 2L) / 153L
+        val month = mp + (if (mp < 10L) 3L else -9L)
+        return (y + if (month <= 2L) 1L else 0L).toInt()
     }
 
     @Tool(
@@ -315,6 +416,14 @@ class StreetArtTools(
                 isSaved = true
             )
         )
+    }
+
+    companion object {
+        private const val MAX_ARTIST_ARTWORKS = 8
+        private const val MILLIS_PER_DAY = 86_400_000L
+        // 2000-01-01T00:00:00Z — avoids deriving "1970" from dummy/unset timestamps.
+        private const val MIN_REALISTIC_EPOCH_MILLIS = 946_684_800_000L
+        private val YEAR_REGEX = Regex("\\b(19\\d{2}|20\\d{2})\\b")
     }
 }
 

@@ -20,6 +20,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class StreetArtToolsTest {
@@ -33,28 +34,33 @@ class StreetArtToolsTest {
         lat: Double,
         lon: Double,
         tags: List<String> = listOf("mural", "graffiti"),
-        category: String = "graffiti"
+        category: String = "graffiti",
+        artworkDate: String = "",
+        createdAt: Long = 1000L,
+        thumbnailPath: String = "https://images.streetart/$uuid-thumb.jpg",
+        imagePath: String = "/data/images/$uuid.jpg"
     ): SpotDetails {
         return SpotDetails(
             spot = Spot(
                 uuid = uuid,
                 latitude = lat,
                 longitude = lon,
-                createdAt = 1000L,
+                createdAt = createdAt,
                 description = title,
                 tags = tags,
                 category = category,
                 status = "active",
                 artists = artists,
+                artworkDate = artworkDate,
                 isPublic = true
             ),
             images = listOf(
                 SpotImage(
                     id = 1L,
                     spotId = 1L,
-                    imagePath = "/data/images/$uuid.jpg",
-                    thumbnailPath = "https://images.streetart/$uuid-thumb.jpg",
-                    timestamp = 1000L,
+                    imagePath = imagePath,
+                    thumbnailPath = thumbnailPath,
+                    timestamp = createdAt,
                     uuid = "img-$uuid"
                 )
             ),
@@ -170,7 +176,7 @@ class StreetArtToolsTest {
     }
 
     @Test
-    fun getArtistBio_aggregatesMuralCountAndStyles() = runTest {
+    fun getArtistBio_aggregatesMuralCountStylesAndStructuredArtworks() = runTest {
         val tools = createTools()
         val jsonString = tools.getArtistBio("Inkie")
         val bio = json.decodeFromString<ArtistBioDto>(jsonString)
@@ -179,7 +185,105 @@ class StreetArtToolsTest {
         assertEquals(2, bio.muralCount)
         assertTrue(bio.knownStyles.contains("neon"))
         assertTrue(bio.knownStyles.contains("stencil"))
-        assertTrue(bio.notableMurals.contains("Neon Cyber Panther"))
+        assertEquals(2, bio.artworks.size)
+        val panther = bio.artworks.first { it.spotId == "spot-1" }
+        assertEquals("Neon Cyber Panther", panther.title)
+        assertEquals("https://images.streetart/spot-1-thumb.jpg", panther.imageUrl)
+        assertEquals(-33.9249, panther.latitude, 0.0001)
+        assertEquals(18.4241, panther.longitude, 0.0001)
+    }
+
+    @Test
+    fun getArtistBio_derivesActiveYearsFromArtworkDateAndCreatedAt() = runTest {
+        val spots = listOf(
+            createSpot(
+                uuid = "spot-old",
+                title = "Early Piece",
+                artists = listOf("Volt"),
+                lat = 52.5,
+                lon = 13.4,
+                artworkDate = "circa 2019",
+                createdAt = 1_700_000_000_000L
+            ),
+            createSpot(
+                uuid = "spot-new",
+                title = "Recent Piece",
+                artists = listOf("Volt"),
+                lat = 52.51,
+                lon = 13.41,
+                artworkDate = "",
+                // 2025-06-15T00:00:00Z
+                createdAt = 1_749_945_600_000L
+            )
+        )
+        val tools = StreetArtTools(HybridSpotRepository(FakeSpotRepository(spots), FakeSyncManager(emptyList())))
+
+        val bio = json.decodeFromString<ArtistBioDto>(tools.getArtistBio("Volt"))
+        assertEquals("2019-2025", bio.activeYears)
+
+        // Single-year artist returns single year without range
+        val singleSpot = listOf(
+            createSpot(
+                uuid = "spot-single",
+                title = "Solo Mural",
+                artists = listOf("Soloist"),
+                lat = 52.5,
+                lon = 13.4,
+                artworkDate = "2024-05"
+            )
+        )
+        val singleTools = StreetArtTools(HybridSpotRepository(FakeSpotRepository(singleSpot), FakeSyncManager(emptyList())))
+        val singleBio = json.decodeFromString<ArtistBioDto>(singleTools.getArtistBio("Soloist"))
+        assertEquals("2024", singleBio.activeYears)
+    }
+
+    @Test
+    fun getArtistBio_tightMatchingPreventsShortNameFalsePositives() = runTest {
+        val spots = listOf(
+            createSpot("spot-blue", "Skyline", listOf("Blue Sky"), 52.5, 13.4, listOf("mural")),
+            createSpot("spot-blu", "Concrete Giant", listOf("Blu (Italy)"), 52.51, 13.41, listOf("stencil"))
+        )
+        val tools = StreetArtTools(HybridSpotRepository(FakeSpotRepository(spots), FakeSyncManager(emptyList())))
+
+        val bluBio = json.decodeFromString<ArtistBioDto>(tools.getArtistBio("Blu"))
+        assertEquals(1, bluBio.muralCount)
+        assertEquals("spot-blu", bluBio.artworks.single().spotId)
+
+        // Short query with no exact or word-boundary match returns 0 spots
+        val noMatchBio = json.decodeFromString<ArtistBioDto>(tools.getArtistBio("Sky"))
+        assertEquals(1, noMatchBio.muralCount)
+        val noSubstringBio = json.decodeFromString<ArtistBioDto>(tools.getArtistBio("Sk"))
+        assertEquals(0, noSubstringBio.muralCount)
+    }
+
+    @Test
+    fun getArtistBio_unknownArtistReturnsEmptyArtworksAndStyles() = runTest {
+        val tools = createTools()
+        val bio = json.decodeFromString<ArtistBioDto>(tools.getArtistBio("UnknownPhantom"))
+
+        assertEquals(0, bio.muralCount)
+        assertTrue(bio.artworks.isEmpty())
+        assertTrue(bio.knownStyles.isEmpty())
+        assertNull(bio.activeYears)
+    }
+
+    @Test
+    fun getArtistBio_fallsBackToImagePathWhenThumbnailBlank() = runTest {
+        val spots = listOf(
+            createSpot(
+                uuid = "spot-img-fallback",
+                title = "Alley Ghost",
+                artists = listOf("Ghost"),
+                lat = 52.5,
+                lon = 13.4,
+                thumbnailPath = "",
+                imagePath = "/local/ghost.jpg"
+            )
+        )
+        val tools = StreetArtTools(HybridSpotRepository(FakeSpotRepository(spots), FakeSyncManager(emptyList())))
+        val bio = json.decodeFromString<ArtistBioDto>(tools.getArtistBio("Ghost"))
+
+        assertEquals("/local/ghost.jpg", bio.artworks.single().imageUrl)
     }
 
     @Test
