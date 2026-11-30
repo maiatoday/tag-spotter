@@ -223,7 +223,9 @@ class StreetArtToolsTest {
         assertEquals(2, tour.stops[1].stopOrder)
         assertTrue(tour.totalDistanceMeters >= 400)
         assertTrue(tour.googleMapsUrl != null && tour.googleMapsUrl.startsWith("https://www.google.com/maps/dir/?api=1"))
+        assertTrue(tour.googleMapsUrl.contains("&origin=-33.925,18.424"))
         assertTrue(tour.googleMapsUrl.endsWith("&travelmode=walking"))
+        assertEquals(1, tour.mobileBrowserUrls.size)
     }
 
     @Test
@@ -624,6 +626,27 @@ class StreetArtToolsTest {
         assertTrue(url.contains("&destination=-33.9249,18.4241"))
         assertTrue(url.contains("&waypoints=-33.926,18.425"))
         assertTrue(url.endsWith("&travelmode=walking"))
+    }
+
+    @Test
+    fun createGoogleMapsWalkingRoute_splitsOversizedRouteIntoMultipleLegsWithoutDroppingStops() = runTest {
+        val twelveSpots = (1..12).map { i ->
+            createSpot("spot-$i", "Mural #$i", listOf("Artist $i"), 52.5 + i * 0.001, 13.4 + i * 0.001, listOf("mural"))
+        }
+        val tools = StreetArtTools(HybridSpotRepository(FakeSpotRepository(twelveSpots), FakeSyncManager(emptyList())))
+        val result = json.decodeFromString<GoogleMapsRouteResultDto>(
+            tools.createGoogleMapsWalkingRoute(
+                spotIds = (1..12).map { "spot-$it" },
+                tourTitle = "Big Berlin Walk"
+            )
+        )
+
+        assertTrue(result.success)
+        assertTrue(result.isSplitRoute)
+        assertEquals(null, result.googleMapsUrl)
+        assertEquals(2, result.googleMapsUrls.size)
+        assertEquals(3, result.mobileBrowserUrls.size)
+        assertEquals(12, result.stopCount)
     }
 
     @Test

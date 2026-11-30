@@ -48,7 +48,8 @@ data class TourPlanDto(
     val estimatedDurationMinutes: Int,
     val totalDistanceMeters: Int,
     val stops: List<TourStopDto>,
-    val googleMapsUrl: String? = null
+    val googleMapsUrl: String? = null,
+    val mobileBrowserUrls: List<String> = emptyList()
 )
 
 @Serializable
@@ -64,6 +65,11 @@ data class GoogleMapsRouteStopDto(
 data class GoogleMapsRouteResultDto(
     val success: Boolean,
     val googleMapsUrl: String? = null,
+    val googleMapsUrls: List<String> = emptyList(),
+    val mobileBrowserUrls: List<String> = emptyList(),
+    val isSplitRoute: Boolean = false,
+    val maxStopsPerLink: Int = GoogleMapsRouteUrlBuilder.MAX_STOPS,
+    val maxMobileBrowserStopsPerLink: Int = GoogleMapsRouteUrlBuilder.MAX_MOBILE_WEB_STOPS,
     val tourTitle: String = "Walking Tour",
     val stopCount: Int = 0,
     val stops: List<GoogleMapsRouteStopDto> = emptyList(),
@@ -215,8 +221,15 @@ class StreetArtTools(
                 imageUrl = resolvePrimaryImageUrl(detail)
             )
         }
+        val routeStops = stops.map { RouteWaypoint(it.latitude, it.longitude, it.title) }
+        val resolvedOrigin = RouteWaypoint(resolvedLat, resolvedLon)
         val googleMapsUrl = GoogleMapsRouteUrlBuilder.buildWalkingRouteUrl(
-            stops = stops.map { RouteWaypoint(it.latitude, it.longitude, it.title) }
+            stops = routeStops,
+            origin = resolvedOrigin
+        )
+        val mobileBrowserUrls = GoogleMapsRouteUrlBuilder.buildMobileBrowserSafeWalkingRouteUrls(
+            stops = routeStops,
+            origin = resolvedOrigin
         )
         return json.encodeToString(
             TourPlanDto(
@@ -224,7 +237,8 @@ class StreetArtTools(
                 estimatedDurationMinutes = effectiveMaxMinutes,
                 totalDistanceMeters = (stops.size * 350).coerceAtLeast(400),
                 stops = stops,
-                googleMapsUrl = googleMapsUrl
+                googleMapsUrl = googleMapsUrl,
+                mobileBrowserUrls = mobileBrowserUrls
             )
         )
     }
@@ -289,16 +303,25 @@ class StreetArtTools(
             null
         }
 
-        val url = GoogleMapsRouteUrlBuilder.buildWalkingRouteUrl(
-            stops = resolvedStops.map { RouteWaypoint(it.latitude, it.longitude, it.title) },
+        val routeWaypoints = resolvedStops.map { RouteWaypoint(it.latitude, it.longitude, it.title) }
+        val routeUrls = GoogleMapsRouteUrlBuilder.buildWalkingRouteUrls(
+            stops = routeWaypoints,
             origin = origin
         )
+        val mobileBrowserUrls = GoogleMapsRouteUrlBuilder.buildMobileBrowserSafeWalkingRouteUrls(
+            stops = routeWaypoints,
+            origin = origin
+        )
+        val isSplitRoute = routeUrls.size > 1
 
-        return if (url != null) {
+        return if (routeUrls.isNotEmpty()) {
             json.encodeToString(
                 GoogleMapsRouteResultDto(
                     success = true,
-                    googleMapsUrl = url,
+                    googleMapsUrl = if (isSplitRoute) null else routeUrls.single(),
+                    googleMapsUrls = routeUrls,
+                    mobileBrowserUrls = mobileBrowserUrls,
+                    isSplitRoute = isSplitRoute,
                     tourTitle = effectiveTitle,
                     stopCount = resolvedStops.size,
                     stops = resolvedStops,
