@@ -63,9 +63,15 @@ actual fun SpotMapView(
     onMapClick: ((Double, Double) -> Unit)?,
     onMapReady: (() -> Unit)?
 ) {
-    var centerLat by remember(latitude, cameraRequestId) { mutableStateOf(latitude) }
-    var centerLon by remember(longitude, cameraRequestId) { mutableStateOf(longitude) }
-    var currentZoom by remember(zoomLevel, cameraRequestId) { mutableStateOf(zoomLevel.coerceIn(2.0, 19.0)) }
+    var centerLat by remember { mutableStateOf(latitude) }
+    var centerLon by remember { mutableStateOf(longitude) }
+    var currentZoom by remember { mutableStateOf(zoomLevel.coerceIn(2.0, 19.0)) }
+
+    LaunchedEffect(latitude, longitude, zoomLevel, cameraRequestId) {
+        centerLat = latitude
+        centerLon = longitude
+        currentZoom = zoomLevel.coerceIn(2.0, 19.0)
+    }
 
     LaunchedEffect(Unit) {
         onMapReady?.invoke()

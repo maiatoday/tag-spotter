@@ -8,9 +8,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.interop.UIKitView
-import platform.CoreGraphics.CGAffineTransformIdentity
+import kotlinx.cinterop.ObjCAction
+import kotlinx.cinterop.useContents
 import platform.CoreGraphics.CGAffineTransformMakeScale
 import platform.CoreLocation.CLLocationCoordinate2DMake
+import platform.Foundation.NSSelectorFromString
 import platform.MapKit.MKAnnotationProtocol
 import platform.MapKit.MKAnnotationView
 import platform.MapKit.MKCircle
@@ -26,6 +28,10 @@ import platform.MapKit.addOverlay
 import platform.MapKit.overlays
 import platform.MapKit.removeOverlays
 import platform.UIKit.UIColor
+import platform.UIKit.UIGestureRecognizer
+import platform.UIKit.UIGestureRecognizerDelegateProtocol
+import platform.UIKit.UITapGestureRecognizer
+import platform.UIKit.UITouch
 import platform.darwin.NSObject
 
 @Composable
@@ -63,9 +69,23 @@ actual fun SpotMapView(
         SpotMapViewDelegate(markers)
     }
 
+    val tapHandler = remember(mapView) {
+        SpotMapTapHandler(mapView, onMapClick)
+    }
+    tapHandler.onMapClick = onMapClick
+
     UIKitView(
         factory = {
             mapView.delegate = delegate
+
+            val tapRecognizer = UITapGestureRecognizer(
+                target = tapHandler,
+                action = NSSelectorFromString("handleMapTap:")
+            ).apply {
+                cancelsTouchesInView = false
+                this.delegate = tapHandler
+            }
+            mapView.addGestureRecognizer(tapRecognizer)
             
             // Set initial center region
             val meters = 100000.0 / (zoomLevel * zoomLevel)
@@ -116,6 +136,33 @@ private class SpotPointAnnotation(
     val marker: MapMarker
 ) : MKPointAnnotation()
 
+private class SpotMapTapHandler(
+    private val mapView: MKMapView,
+    var onMapClick: ((Double, Double) -> Unit)?
+) : NSObject(), UIGestureRecognizerDelegateProtocol {
+
+    override fun gestureRecognizer(
+        gestureRecognizer: UIGestureRecognizer,
+        shouldReceiveTouch: UITouch
+    ): Boolean {
+        var view = shouldReceiveTouch.view
+        while (view != null) {
+            if (view is MKAnnotationView) return false
+            view = view.superview
+        }
+        return true
+    }
+
+    @ObjCAction
+    fun handleMapTap(recognizer: UITapGestureRecognizer) {
+        val point = recognizer.locationInView(mapView)
+        val coord = mapView.convertPoint(point, toCoordinateFromView = mapView)
+        coord.useContents {
+            onMapClick?.invoke(latitude, longitude)
+        }
+    }
+}
+
 private class SpotMapViewDelegate(
     private val markers: List<MapMarker>
 ) : NSObject(), MKMapViewDelegateProtocol {
@@ -156,14 +203,14 @@ private class SpotMapViewDelegate(
                 annotationView.layer.borderColor = UIColor.whiteColor.CGColor
                 annotationView.layer.cornerRadius = 12.0
             } else {
-                annotationView.transform = CGAffineTransformIdentity
+                annotationView.transform = CGAffineTransformMakeScale(1.0, 1.0)
                 annotationView.layer.borderWidth = 0.0
                 annotationView.layer.borderColor = null
                 annotationView.layer.cornerRadius = 0.0
             }
         } else {
             annotationView.pinTintColor = UIColor.redColor
-            annotationView.transform = CGAffineTransformIdentity
+            annotationView.transform = CGAffineTransformMakeScale(1.0, 1.0)
             annotationView.layer.borderWidth = 0.0
             annotationView.layer.borderColor = null
             annotationView.layer.cornerRadius = 0.0
