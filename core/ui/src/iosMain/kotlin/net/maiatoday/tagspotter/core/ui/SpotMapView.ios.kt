@@ -15,6 +15,8 @@ import platform.CoreLocation.CLLocationCoordinate2DMake
 import platform.Foundation.NSSelectorFromString
 import platform.MapKit.MKAnnotationProtocol
 import platform.MapKit.MKAnnotationView
+import platform.MapKit.MKAnnotationViewZPriorityDefaultSelected
+import platform.MapKit.MKAnnotationViewZPriorityDefaultUnselected
 import platform.MapKit.MKCircle
 import platform.MapKit.MKCircleRenderer
 import platform.MapKit.MKCoordinateRegionMakeWithDistance
@@ -198,11 +200,13 @@ private class SpotMapViewDelegate(
             }
             annotationView.pinTintColor = colorFromHex(colorHex)
             if (marker.isSelected) {
+                annotationView.zPriority = MKAnnotationViewZPriorityDefaultSelected
                 annotationView.transform = CGAffineTransformMakeScale(1.3, 1.3)
                 annotationView.layer.borderWidth = 2.5
                 annotationView.layer.borderColor = UIColor.whiteColor.CGColor
                 annotationView.layer.cornerRadius = 12.0
             } else {
+                annotationView.zPriority = MKAnnotationViewZPriorityDefaultUnselected
                 annotationView.transform = CGAffineTransformMakeScale(1.0, 1.0)
                 annotationView.layer.borderWidth = 0.0
                 annotationView.layer.borderColor = null
@@ -210,6 +214,7 @@ private class SpotMapViewDelegate(
             }
         } else {
             annotationView.pinTintColor = UIColor.redColor
+            annotationView.zPriority = MKAnnotationViewZPriorityDefaultUnselected
             annotationView.transform = CGAffineTransformMakeScale(1.0, 1.0)
             annotationView.layer.borderWidth = 0.0
             annotationView.layer.borderColor = null
