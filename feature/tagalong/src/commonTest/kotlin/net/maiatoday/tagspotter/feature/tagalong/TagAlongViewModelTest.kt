@@ -1256,6 +1256,65 @@ class TagAlongViewModelTest {
     }
 
     @Test
+    fun testOpenTourInGoogleMapsEmitsOpenExternalUrlNavEvent() = runTest(testDispatcher) {
+        val chatRepo = FakeChatRepository()
+        val viewModel = TagAlongViewModel(
+            runner = null,
+            chatRepository = chatRepo
+        )
+        advanceUntilIdle()
+
+        val navEvents = mutableListOf<TagAlongNavEvent>()
+        val collectJob = launch {
+            viewModel.navigationEvents.collect { navEvents.add(it) }
+        }
+        advanceUntilIdle()
+
+        viewModel.handleAction(
+            A2UIAction.OpenTourInGoogleMaps(
+                tourTitle = "Berlin Street Art Walk",
+                waypoints = listOf(
+                    A2UIAction.TourRouteWaypoint(52.5251, 13.4021, "Cyber Samurai"),
+                    A2UIAction.TourRouteWaypoint(52.5015, 13.4190, "Astronaut Cosmonaut")
+                )
+            )
+        )
+        advanceUntilIdle()
+
+        viewModel.handleAction(
+            A2UIAction.ClientEvent(
+                name = "openGoogleMapsRoute",
+                surfaceId = "tour-1",
+                context = mapOf(
+                    "url" to "https://www.google.com/maps/dir/?api=1&destination=52.5,13.4&travelmode=walking"
+                )
+            )
+        )
+        advanceUntilIdle()
+
+        // Non-Google-Maps URL should be ignored for safety
+        viewModel.handleAction(
+            A2UIAction.OpenTourInGoogleMaps(
+                url = "https://evil.example.com/phish"
+            )
+        )
+        advanceUntilIdle()
+
+        assertEquals(2, navEvents.size)
+        val fromWaypoints = navEvents[0] as TagAlongNavEvent.OpenExternalUrl
+        assertEquals(
+            "https://www.google.com/maps/dir/?api=1&destination=52.5015,13.419&waypoints=52.5251,13.4021&travelmode=walking",
+            fromWaypoints.url
+        )
+        val fromExplicitUrl = navEvents[1] as TagAlongNavEvent.OpenExternalUrl
+        assertEquals(
+            "https://www.google.com/maps/dir/?api=1&destination=52.5,13.4&travelmode=walking",
+            fromExplicitUrl.url
+        )
+        collectJob.cancel()
+    }
+
+    @Test
     fun testConversationalClientEventsForwardToRunnerAndProcessUpdateDataModel() = runTest(testDispatcher) {
         val chatRepo = FakeChatRepository()
         val capturedPrompts = mutableListOf<String>()

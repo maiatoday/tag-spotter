@@ -63,7 +63,8 @@ fun createJetpackHybridCatalog(
     context: Context? = null,
     catalogId: String = JETPACK_HYBRID_CATALOG_ID,
     onFocusMap: ((Double, Double, String?) -> Unit)? = null,
-    onOpenSpotDetail: ((String) -> Unit)? = null
+    onOpenSpotDetail: ((String) -> Unit)? = null,
+    onOpenGoogleMapsRoute: ((String?, String?) -> Unit)? = null
 ): A2uiCatalog {
     // Render vertical A2UI Lists as a non-lazy Column so surfaces embedded inside the chat
     // LazyColumn expand to their full natural height without nested-scroll crashes or clipping.
@@ -212,7 +213,29 @@ fun createJetpackHybridCatalog(
         }
     }
 
-    val customFunctions = listOf(focusMapFunction, openSpotDetailFunction)
+    val openGoogleMapsRouteFunction = object : A2uiFunction {
+        override val definition: A2uiFunctionDefinition = object : A2uiFunctionDefinition {
+            override val name: String = "openGoogleMapsRoute"
+            override val description: String = "Open a walking tour route in Google Maps"
+            override val returnType: A2uiFunctionReturnType = A2uiFunctionReturnType.VOID
+            override val argumentSchema: A2uiSchema = A2uiObjectSchema(
+                properties = mapOf(
+                    "url" to A2uiStringSchema(description = "Google Maps walking directions URL"),
+                    "tourTitle" to A2uiStringSchema(description = "Optional tour title")
+                ),
+                required = setOf("url")
+            )
+        }
+
+        override fun execute(args: Map<String, Any>, executionContext: A2uiExecutionContext): Any? {
+            val url = (args["url"] ?: args["googleMapsUrl"]) as? String
+            val tourTitle = args["tourTitle"] as? String
+            onOpenGoogleMapsRoute?.invoke(url, tourTitle)
+            return null
+        }
+    }
+
+    val customFunctions = listOf(focusMapFunction, openSpotDetailFunction, openGoogleMapsRouteFunction)
 
     return A2uiCatalog(
         catalogId = catalogId,
@@ -396,6 +419,25 @@ object TourCardA2uiComponent : A2uiComponent {
                                 "latitude" to lat,
                                 "longitude" to lon,
                                 "title" to title
+                            )
+                        )
+                    )
+                )
+            },
+            onOpenInGoogleMaps = { routeWaypoints ->
+                dispatchAction(
+                    mapOf(
+                        "event" to mapOf(
+                            "name" to "open_tour_in_google_maps",
+                            "context" to mapOf(
+                                "tourTitle" to tourTitle,
+                                "waypoints" to routeWaypoints.map { wp ->
+                                    mapOf(
+                                        "latitude" to wp.latitude,
+                                        "longitude" to wp.longitude,
+                                        "title" to wp.title
+                                    )
+                                }
                             )
                         )
                     )

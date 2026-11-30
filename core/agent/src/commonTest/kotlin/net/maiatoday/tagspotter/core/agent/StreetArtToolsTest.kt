@@ -222,6 +222,8 @@ class StreetArtToolsTest {
         assertEquals(1, tour.stops[0].stopOrder)
         assertEquals(2, tour.stops[1].stopOrder)
         assertTrue(tour.totalDistanceMeters >= 400)
+        assertTrue(tour.googleMapsUrl != null && tour.googleMapsUrl.startsWith("https://www.google.com/maps/dir/?api=1"))
+        assertTrue(tour.googleMapsUrl.endsWith("&travelmode=walking"))
     }
 
     @Test
@@ -604,14 +606,48 @@ class StreetArtToolsTest {
     }
 
     @Test
+    fun createGoogleMapsWalkingRoute_buildsOrderedWalkingUrlAndReportsMissingSpots() = runTest {
+        val tools = createTools()
+        val responseJson = tools.createGoogleMapsWalkingRoute(
+            spotIds = listOf("spot-2", "missing-id", "spot-1"),
+            tourTitle = "Cape Town Mini Walk"
+        )
+        val result = json.decodeFromString<GoogleMapsRouteResultDto>(responseJson)
+
+        assertTrue(result.success)
+        assertEquals("Cape Town Mini Walk", result.tourTitle)
+        assertEquals(2, result.stopCount)
+        assertEquals(listOf("spot-2", "spot-1"), result.stops.map { it.spotId })
+        assertEquals(listOf("missing-id"), result.missingSpotIds)
+        val url = result.googleMapsUrl
+        assertTrue(url != null && url.startsWith("https://www.google.com/maps/dir/?api=1"))
+        assertTrue(url.contains("&destination=-33.9249,18.4241"))
+        assertTrue(url.contains("&waypoints=-33.926,18.425"))
+        assertTrue(url.endsWith("&travelmode=walking"))
+    }
+
+    @Test
+    fun createGoogleMapsWalkingRoute_failsWhenNoSpotsMatch() = runTest {
+        val tools = createTools()
+        val result = json.decodeFromString<GoogleMapsRouteResultDto>(
+            tools.createGoogleMapsWalkingRoute(spotIds = listOf("does-not-exist"))
+        )
+
+        assertFalse(result.success)
+        assertEquals(null, result.googleMapsUrl)
+        assertEquals(listOf("does-not-exist"), result.missingSpotIds)
+    }
+
+    @Test
     fun toTools_generatesExpectedAdkTools() {
         val tools = createTools()
         val adkTools = tools.toTools()
 
-        assertEquals(7, adkTools.size)
+        assertEquals(8, adkTools.size)
         val toolNames = adkTools.map { it.name }.toSet()
         assertTrue(toolNames.contains("getNearbySpots"))
         assertTrue(toolNames.contains("generateWalkingTour"))
+        assertTrue(toolNames.contains("createGoogleMapsWalkingRoute"))
         assertTrue(toolNames.contains("getArtistBio"))
         assertTrue(toolNames.contains("identifyMuralByPhoto"))
         assertTrue(toolNames.contains("saveNewSpot"))

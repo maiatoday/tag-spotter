@@ -7,7 +7,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import net.maiatoday.tagspotter.core.database.epochMillis
+import net.maiatoday.tagspotter.core.location.GoogleMapsRouteUrlBuilder
 import net.maiatoday.tagspotter.core.location.LocationProvider
+import net.maiatoday.tagspotter.core.location.RouteWaypoint
 import net.maiatoday.tagspotter.core.model.Spot
 import net.maiatoday.tagspotter.core.model.SpotDetails
 import net.maiatoday.tagspotter.core.sync.HybridSpotRepository
@@ -45,7 +47,28 @@ data class TourPlanDto(
     val tourTitle: String,
     val estimatedDurationMinutes: Int,
     val totalDistanceMeters: Int,
-    val stops: List<TourStopDto>
+    val stops: List<TourStopDto>,
+    val googleMapsUrl: String? = null
+)
+
+@Serializable
+data class GoogleMapsRouteStopDto(
+    val stopOrder: Int,
+    val spotId: String,
+    val title: String,
+    val latitude: Double,
+    val longitude: Double
+)
+
+@Serializable
+data class GoogleMapsRouteResultDto(
+    val success: Boolean,
+    val googleMapsUrl: String? = null,
+    val tourTitle: String = "Walking Tour",
+    val stopCount: Int = 0,
+    val stops: List<GoogleMapsRouteStopDto> = emptyList(),
+    val missingSpotIds: List<String> = emptyList(),
+    val errorReason: String? = null
 )
 
 @Serializable
@@ -192,14 +215,106 @@ class StreetArtTools(
                 imageUrl = resolvePrimaryImageUrl(detail)
             )
         }
+        val googleMapsUrl = GoogleMapsRouteUrlBuilder.buildWalkingRouteUrl(
+            stops = stops.map { RouteWaypoint(it.latitude, it.longitude, it.title) }
+        )
         return json.encodeToString(
             TourPlanDto(
                 tourTitle = "Urban Street Art Discovery",
                 estimatedDurationMinutes = effectiveMaxMinutes,
                 totalDistanceMeters = (stops.size * 350).coerceAtLeast(400),
-                stops = stops
+                stops = stops,
+                googleMapsUrl = googleMapsUrl
             )
         )
+    }
+
+    @Tool(
+        name = "createGoogleMapsWalkingRoute",
+        description = "Builds a Google Maps walking directions URL from an ordered list of street art spot UUIDs so the user can open or share the curated walking tour in Google Maps."
+    )
+    suspend fun createGoogleMapsWalkingRoute(
+        @Param(description = "Ordered list of spot UUIDs to include as stops on the walking tour") spotIds: List<String>,
+        @Param(description = "Optional title for the curated walking tour") tourTitle: String? = null,
+        @Param(description = "Optional starting latitude (omit to start from the user's current location in Google Maps)") originLatitude: Double? = null,
+        @Param(description = "Optional starting longitude (omit to start from the user's current location in Google Maps)") originLongitude: Double? = null
+    ): String {
+        val cleanedIds = spotIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val effectiveTitle = tourTitle?.trim()?.takeIf { it.isNotEmpty() } ?: "Curated Street Art Walking Tour"
+        if (cleanedIds.isEmpty()) {
+            return json.encodeToString(
+                GoogleMapsRouteResultDto(
+                    success = false,
+                    tourTitle = effectiveTitle,
+                    errorReason = "Provide at least one spot UUID to build a walking route."
+                )
+            )
+        }
+
+        val allSpots = hybridSpotRepository.getAllSpots()
+        val spotsByUuid = allSpots.associateBy { it.spot.uuid }
+        val spotsById = allSpots.associateBy { it.spot.id.toString() }
+
+        val resolvedStops = mutableListOf<GoogleMapsRouteStopDto>()
+        val missingIds = mutableListOf<String>()
+        for (id in cleanedIds) {
+            val detail = spotsByUuid[id] ?: spotsById[id]
+            if (detail == null) {
+                missingIds.add(id)
+                continue
+            }
+            if (!GoogleMapsRouteUrlBuilder.isValidCoordinate(detail.spot.latitude, detail.spot.longitude)) {
+                missingIds.add(id)
+                continue
+            }
+            val derivedTitle = detail.spot.description.lines().firstOrNull()?.trim()?.take(40)
+                ?.ifBlank { "Mural Stop #${resolvedStops.size + 1}" }
+                ?: "Mural Stop #${resolvedStops.size + 1}"
+            resolvedStops.add(
+                GoogleMapsRouteStopDto(
+                    stopOrder = resolvedStops.size + 1,
+                    spotId = detail.spot.uuid,
+                    title = derivedTitle,
+                    latitude = detail.spot.latitude,
+                    longitude = detail.spot.longitude
+                )
+            )
+        }
+
+        val origin = if (originLatitude != null && originLongitude != null &&
+            GoogleMapsRouteUrlBuilder.isValidCoordinate(originLatitude, originLongitude)
+        ) {
+            RouteWaypoint(originLatitude, originLongitude)
+        } else {
+            null
+        }
+
+        val url = GoogleMapsRouteUrlBuilder.buildWalkingRouteUrl(
+            stops = resolvedStops.map { RouteWaypoint(it.latitude, it.longitude, it.title) },
+            origin = origin
+        )
+
+        return if (url != null) {
+            json.encodeToString(
+                GoogleMapsRouteResultDto(
+                    success = true,
+                    googleMapsUrl = url,
+                    tourTitle = effectiveTitle,
+                    stopCount = resolvedStops.size,
+                    stops = resolvedStops,
+                    missingSpotIds = missingIds
+                )
+            )
+        } else {
+            json.encodeToString(
+                GoogleMapsRouteResultDto(
+                    success = false,
+                    tourTitle = effectiveTitle,
+                    missingSpotIds = missingIds,
+                    errorReason = "None of the requested spots were found with valid GPS coordinates."
+                )
+            )
+        }
     }
 
     @Tool(

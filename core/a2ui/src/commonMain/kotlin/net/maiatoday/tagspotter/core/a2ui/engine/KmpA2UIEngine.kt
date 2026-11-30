@@ -277,6 +277,12 @@ class KmpA2UIEngine : A2UIRendererEngine {
                     put("context", args)
                 })
             }
+            "openGoogleMapsRoute", "open_tour_in_google_maps" -> buildJsonObject {
+                put("event", buildJsonObject {
+                    put("name", JsonPrimitive("open_tour_in_google_maps"))
+                    put("context", args)
+                })
+            }
             else -> action
         }
     }
@@ -384,6 +390,27 @@ class KmpA2UIEngine : A2UIRendererEngine {
                         val lon = ctx["longitude"]?.jsonPrimitive?.doubleOrNull ?: 0.0
                         val title = ctx["title"]?.jsonPrimitive?.contentOrNull ?: ""
                         A2UIAction.NavigateToStop(stopIndex, lat, lon, title)
+                    }
+                    "open_tour_in_google_maps", "openGoogleMapsRoute" -> {
+                        val tourTitle = ctx["tourTitle"]?.jsonPrimitive?.contentOrNull ?: ""
+                        val url = ctx["url"]?.jsonPrimitive?.contentOrNull
+                            ?: ctx["googleMapsUrl"]?.jsonPrimitive?.contentOrNull
+                        val rawWaypoints = ctx["waypoints"] as? JsonArray
+                        val waypoints = rawWaypoints?.mapNotNull { elem ->
+                            val obj = elem as? JsonObject ?: return@mapNotNull null
+                            val lat = obj["latitude"]?.jsonPrimitive?.doubleOrNull
+                                ?: obj["lat"]?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
+                            val lon = obj["longitude"]?.jsonPrimitive?.doubleOrNull
+                                ?: obj["lng"]?.jsonPrimitive?.doubleOrNull
+                                ?: obj["lon"]?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
+                            val wpTitle = obj["title"]?.jsonPrimitive?.contentOrNull ?: ""
+                            A2UIAction.TourRouteWaypoint(lat, lon, wpTitle)
+                        } ?: emptyList()
+                        A2UIAction.OpenTourInGoogleMaps(
+                            waypoints = waypoints,
+                            tourTitle = tourTitle,
+                            url = url
+                        )
                     }
                     "open_spot_detail" -> {
                         val spotId = ctx["spotId"]?.jsonPrimitive?.contentOrNull ?: ""

@@ -39,7 +39,9 @@ import net.maiatoday.tagspotter.core.database.ChatMessage
 import net.maiatoday.tagspotter.core.database.ChatRepository
 import net.maiatoday.tagspotter.core.database.ChatSession
 import net.maiatoday.tagspotter.core.database.epochMillis
+import net.maiatoday.tagspotter.core.location.GoogleMapsRouteUrlBuilder
 import net.maiatoday.tagspotter.core.location.LocationProvider
+import net.maiatoday.tagspotter.core.location.RouteWaypoint
 import net.maiatoday.tagspotter.core.model.Spot
 import net.maiatoday.tagspotter.core.model.SpotDetails
 import net.maiatoday.tagspotter.core.model.SpotOrigin
@@ -87,6 +89,7 @@ data class TagAlongUiState(
 sealed interface TagAlongNavEvent {
     data class OpenSpotDetail(val spotId: Long) : TagAlongNavEvent
     data class ViewOnMainMap(val target: MapFocusTarget) : TagAlongNavEvent
+    data class OpenExternalUrl(val url: String) : TagAlongNavEvent
 }
 
 fun interface TagAlongRunnerProvider {
@@ -854,6 +857,15 @@ class TagAlongViewModel(
                     _navigationEvents.tryEmit(TagAlongNavEvent.ViewOnMainMap(focusTarget))
                 }
             }
+            is A2UIAction.OpenTourInGoogleMaps -> {
+                val url = resolveGoogleMapsRouteUrl(
+                    explicitUrl = action.url,
+                    waypoints = action.waypoints.map { RouteWaypoint(it.latitude, it.longitude, it.title) }
+                )
+                if (url != null) {
+                    _navigationEvents.tryEmit(TagAlongNavEvent.OpenExternalUrl(url))
+                }
+            }
             is A2UIAction.StarSpot -> {
                 _uiState.update { state ->
                     val updated = state.mapMarkers.map { marker ->
@@ -970,6 +982,31 @@ class TagAlongViewModel(
                         val spotId = (action.context["spotId"] ?: action.context["uuid"] ?: action.context["id"])?.toString() ?: ""
                         _uiState.update { it.copy(focusedTitle = "Spot #$spotId") }
                         resolveAndEmitOpenSpotDetail(spotId)
+                    }
+                    "openGoogleMapsRoute", "open_tour_in_google_maps", "share_walking_tour" -> {
+                        val explicitUrl = (action.context["url"] ?: action.context["googleMapsUrl"])?.toString()
+                        val rawWaypoints = action.context["waypoints"] as? List<*>
+                        val waypoints = rawWaypoints?.mapNotNull { item ->
+                            val map = item as? Map<*, *> ?: return@mapNotNull null
+                            val lat = (map["latitude"] as? Number)?.toDouble()
+                                ?: (map["lat"] as? Number)?.toDouble()
+                                ?: map["latitude"]?.toString()?.toDoubleOrNull()
+                                ?: map["lat"]?.toString()?.toDoubleOrNull()
+                                ?: return@mapNotNull null
+                            val lon = (map["longitude"] as? Number)?.toDouble()
+                                ?: (map["lng"] as? Number)?.toDouble()
+                                ?: (map["lon"] as? Number)?.toDouble()
+                                ?: map["longitude"]?.toString()?.toDoubleOrNull()
+                                ?: map["lng"]?.toString()?.toDoubleOrNull()
+                                ?: map["lon"]?.toString()?.toDoubleOrNull()
+                                ?: return@mapNotNull null
+                            val title = map["title"]?.toString()
+                            RouteWaypoint(lat, lon, title)
+                        } ?: emptyList()
+                        val url = resolveGoogleMapsRouteUrl(explicitUrl, waypoints)
+                        if (url != null) {
+                            _navigationEvents.tryEmit(TagAlongNavEvent.OpenExternalUrl(url))
+                        }
                     }
                     "save_spot", "saveSpot" -> {
                         val spotUuid = (action.context["spotId"] ?: action.context["uuid"] ?: action.context["id"])?.toString()
@@ -2059,6 +2096,17 @@ class TagAlongViewModel(
                 }
             }
         } catch (_: Exception) {}
+    }
+
+    private fun resolveGoogleMapsRouteUrl(
+        explicitUrl: String?,
+        waypoints: List<RouteWaypoint>
+    ): String? {
+        val trimmedUrl = explicitUrl?.trim()
+        if (!trimmedUrl.isNullOrEmpty() && GoogleMapsRouteUrlBuilder.isAllowedGoogleMapsUrl(trimmedUrl)) {
+            return trimmedUrl
+        }
+        return GoogleMapsRouteUrlBuilder.buildWalkingRouteUrl(waypoints)
     }
 
     private fun ChatMessage.toUiMessage(targetEngine: A2UIRendererEngine? = engine): TagAlongMessage {

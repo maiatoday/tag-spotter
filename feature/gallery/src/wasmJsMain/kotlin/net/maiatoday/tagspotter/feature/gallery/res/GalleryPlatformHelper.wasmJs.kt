@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import net.maiatoday.tagspotter.core.database.SpotRepository
 import net.maiatoday.tagspotter.core.database.WasmSpotRepository
+import net.maiatoday.tagspotter.core.location.GoogleMapsRouteUrlBuilder
 import net.maiatoday.tagspotter.core.model.SpotDetails
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -44,18 +45,7 @@ class WasmJsGalleryPlatformHelper : GalleryPlatformHelper, KoinComponent {
     }
 
     override fun getRoute(spots: List<SpotDetails>) {
-        if (spots.isEmpty()) return
-        val destinationSpot = spots.last().spot
-        val waypointSpots = spots.dropLast(1)
-        val base = "https://www.google.com/maps/dir/?api=1"
-        val destParam = "&destination=${destinationSpot.latitude},${destinationSpot.longitude}"
-        val waypointsParam = if (waypointSpots.isNotEmpty()) {
-            "&waypoints=" + waypointSpots.joinToString("|") { "${it.spot.latitude},${it.spot.longitude}" }
-        } else {
-            ""
-        }
-        val travelModeParam = "&travelmode=walking"
-        val url = base + destParam + waypointsParam + travelModeParam
+        val url = GoogleMapsRouteUrlBuilder.buildWalkingRouteUrlFromSpots(spots) ?: return
         kotlinx.browser.window.open(url, "_blank")
     }
 
