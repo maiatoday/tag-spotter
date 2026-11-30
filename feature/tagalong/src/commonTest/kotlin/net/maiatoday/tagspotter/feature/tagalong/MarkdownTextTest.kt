@@ -108,4 +108,15 @@ class MarkdownTextTest {
         val link = links.single().item as androidx.compose.ui.text.LinkAnnotation.Url
         assertEquals(url, link.url)
     }
+
+    @Test
+    fun parsesInlineMarkdownLinksWithBalancedParentheses() {
+        val url = "https://www.google.com/maps/dir/?api=1&destination=Museum_(Berlin)&travelmode=walking"
+        val result = parseInlineMarkdown("Visit [Map]($url) now")
+        assertEquals("Visit Map now", result.text)
+        val links = result.getLinkAnnotations(0, result.length)
+        assertEquals(1, links.size)
+        val link = links.single().item as androidx.compose.ui.text.LinkAnnotation.Url
+        assertEquals(url, link.url)
+    }
 }

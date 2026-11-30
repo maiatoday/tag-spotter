@@ -385,10 +385,17 @@ class JetpackA2UIEngine(
                             val waypoints = rawWaypoints?.mapNotNull { item ->
                                 val map = item as? Map<*, *> ?: return@mapNotNull null
                                 val lat = (map["latitude"] as? Number)?.toDouble()
-                                    ?: (map["lat"] as? Number)?.toDouble() ?: return@mapNotNull null
+                                    ?: (map["lat"] as? Number)?.toDouble()
+                                    ?: map["latitude"]?.toString()?.toDoubleOrNull()
+                                    ?: map["lat"]?.toString()?.toDoubleOrNull()
+                                    ?: return@mapNotNull null
                                 val lon = (map["longitude"] as? Number)?.toDouble()
                                     ?: (map["lng"] as? Number)?.toDouble()
-                                    ?: (map["lon"] as? Number)?.toDouble() ?: return@mapNotNull null
+                                    ?: (map["lon"] as? Number)?.toDouble()
+                                    ?: map["longitude"]?.toString()?.toDoubleOrNull()
+                                    ?: map["lng"]?.toString()?.toDoubleOrNull()
+                                    ?: map["lon"]?.toString()?.toDoubleOrNull()
+                                    ?: return@mapNotNull null
                                 val wpTitle = map["title"]?.toString() ?: ""
                                 A2UIAction.TourRouteWaypoint(lat, lon, wpTitle)
                             } ?: emptyList()

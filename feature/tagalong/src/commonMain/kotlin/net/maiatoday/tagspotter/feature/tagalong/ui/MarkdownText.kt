@@ -99,7 +99,7 @@ private fun appendInlineMarkdown(
             text[i] == '[' -> {
                 val closeBracket = text.indexOf(']', startIndex = i + 1)
                 if (closeBracket > i + 1 && closeBracket + 1 < text.length && text[closeBracket + 1] == '(') {
-                    val closeParen = text.indexOf(')', startIndex = closeBracket + 2)
+                    val closeParen = findClosingLinkParen(text, closeBracket + 1)
                     if (closeParen > closeBracket + 2) {
                         val label = text.substring(i + 1, closeBracket)
                         val url = text.substring(closeBracket + 2, closeParen).trim()
@@ -175,6 +175,22 @@ private fun appendInlineMarkdown(
             }
         }
     }
+}
+
+private fun findClosingLinkParen(text: String, openParenIndex: Int): Int {
+    var depth = 0
+    var j = openParenIndex
+    while (j < text.length) {
+        when (text[j]) {
+            '(' -> depth++
+            ')' -> {
+                depth--
+                if (depth == 0) return j
+            }
+        }
+        j++
+    }
+    return -1
 }
 
 private fun findClosingDoubleAsterisk(text: String, startIndex: Int): Int {
