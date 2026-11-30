@@ -8,6 +8,7 @@ import com.google.adk.kt.sessions.SessionKey
 import com.google.adk.kt.types.Content
 import com.google.adk.kt.types.FunctionCall
 import com.google.adk.kt.types.Part
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -2197,5 +2198,219 @@ class TagAlongViewModelTest {
         assertTrue(text.contains("Glowing Alley Owl"))
         assertTrue(text.contains("Volt"))
         assertNull(lastMsg.a2uiPayload)
+    }
+
+    @Test
+    fun testFilterByStyleRemoteOnlySpotMarksIsSavedFalse() = runTest(testDispatcher) {
+        val chatRepo = FakeChatRepository()
+        val spotRepo = FakeSpotRepository()
+        val remoteSpot = SpotDetails(
+            spot = Spot(
+                id = 0L,
+                uuid = "remote-public-1",
+                latitude = 52.53,
+                longitude = 13.41,
+                createdAt = 1_749_945_600_000L,
+                description = "Public Rooftop Tag",
+                tags = listOf("stencil"),
+                category = "graffiti",
+                status = "active",
+                artists = listOf("PublicArtist"),
+                isPublic = true
+            ),
+            images = emptyList(),
+            notes = emptyList()
+        )
+        val syncWithRemote = object : SyncManager {
+            override val isSyncing: StateFlow<Boolean> = MutableStateFlow(false)
+            override suspend fun syncNow() {}
+            override fun startRealtimeSync(userId: String) {}
+            override fun stopRealtimeSync() {}
+            override suspend fun deleteSpot(uuid: String) {}
+            override suspend fun sharePack(title: String, description: String, authorName: String, spots: List<SpotDetails>): String = ""
+            override suspend fun importPackByCode(code: String): SharedPack = SharedPack("", "", "", "", emptyList())
+            override suspend fun saveImportedPack(sharedPack: SharedPack) {}
+            override suspend fun fetchPublicSpots(minLat: Double, maxLat: Double, minLon: Double, maxLon: Double): List<SpotDetails> = listOf(remoteSpot)
+        }
+        val hybridRepo = HybridSpotRepository(spotRepo, syncWithRemote)
+
+        val viewModel = TagAlongViewModel(
+            runner = null,
+            chatRepository = chatRepo,
+            hybridSpotRepository = hybridRepo,
+            initialSessionId = "filter-style-remote-session"
+        )
+        advanceUntilIdle()
+
+        viewModel.handleAction(
+            A2UIAction.ClientEvent(
+                name = "filter_by_style",
+                surfaceId = "artist-bio-1",
+                context = mapOf("style" to "stencil")
+            )
+        )
+        advanceUntilIdle()
+
+        val payload = assertNotNull(viewModel.uiState.value.messages.last().a2uiPayload)
+        assertTrue(payload.contains("remote-public-1"))
+        assertTrue(payload.contains("\"isSaved\":false"), "Expected remote-only public spot to have isSaved=false, got: $payload")
+    }
+
+    @Test
+    fun testFilterByStyleReseedsAdkSessionForFollowUpTurn() = runTest(testDispatcher) {
+        val chatRepo = FakeChatRepository()
+        val spotRepo = FakeSpotRepository()
+        spotRepo.saveSpot(
+            spot = Spot(
+                uuid = "spot-stencil-followup",
+                latitude = 52.52,
+                longitude = 13.40,
+                createdAt = 1_749_945_600_000L,
+                description = "Midnight Stencil Fox",
+                tags = listOf("stencil"),
+                category = "graffiti",
+                status = "active",
+                artists = listOf("Inkie")
+            ),
+            imagePath = "",
+            thumbnailPath = ""
+        )
+        val noOpSync = object : SyncManager {
+            override val isSyncing: StateFlow<Boolean> = MutableStateFlow(false)
+            override suspend fun syncNow() {}
+            override fun startRealtimeSync(userId: String) {}
+            override fun stopRealtimeSync() {}
+            override suspend fun deleteSpot(uuid: String) {}
+            override suspend fun sharePack(title: String, description: String, authorName: String, spots: List<SpotDetails>): String = ""
+            override suspend fun importPackByCode(code: String): SharedPack = SharedPack("", "", "", "", emptyList())
+            override suspend fun saveImportedPack(sharedPack: SharedPack) {}
+            override suspend fun fetchPublicSpots(minLat: Double, maxLat: Double, minLon: Double, maxLon: Double): List<SpotDetails> = emptyList()
+        }
+        val hybridRepo = HybridSpotRepository(spotRepo, noOpSync)
+
+        val requests = mutableListOf<LlmRequest>()
+        val recordingModel = object : Model {
+            override val name: String = "recording-filter-model"
+            override fun generateContent(request: LlmRequest, stream: Boolean): Flow<LlmResponse> = flow {
+                requests.add(request)
+                emit(LlmResponse(content = Content(role = "model", parts = listOf(Part(text = "Got it!")))))
+            }
+        }
+        val runner = TagAlongAgentFactory.createRunner(TagAlongAgentFactory.createAgent(recordingModel))
+
+        val viewModel = TagAlongViewModel(
+            runner = runner,
+            chatRepository = chatRepo,
+            hybridSpotRepository = hybridRepo,
+            initialSessionId = "filter-style-reseed-session"
+        )
+        advanceUntilIdle()
+
+        // First turn seeds the ADK session
+        viewModel.sendMessage("Tell me about Inkie")
+        advanceUntilIdle()
+
+        // Local style filter runs without calling the model
+        val countBeforeFilter = requests.size
+        viewModel.handleAction(
+            A2UIAction.ClientEvent(
+                name = "filter_by_style",
+                surfaceId = "artist-bio-1",
+                context = mapOf("style" to "stencil")
+            )
+        )
+        advanceUntilIdle()
+        assertEquals(countBeforeFilter, requests.size, "Matched local style filter should not call the model")
+
+        // Follow-up turn should include the locally filtered spot in runner history
+        viewModel.sendMessage("Tell me more about the first one")
+        advanceUntilIdle()
+
+        val lastRequestTexts = requests.last().contents.flatMap { c -> c.parts.mapNotNull { it.text } }
+        assertTrue(
+            lastRequestTexts.any { it.contains("Midnight Stencil Fox") },
+            "Expected runner history to include locally filtered spot, got: $lastRequestTexts"
+        )
+    }
+
+    @Test
+    fun testFilterByStyleCapturesSessionIdAcrossSessionSwitch() = runTest(testDispatcher) {
+        val chatRepo = FakeChatRepository()
+        val spotRepo = FakeSpotRepository()
+        spotRepo.saveSpot(
+            spot = Spot(
+                uuid = "spot-session-guard",
+                latitude = 52.55,
+                longitude = 13.45,
+                createdAt = 1_749_945_600_000L,
+                description = "Session Guard Mural",
+                tags = listOf("stencil"),
+                category = "graffiti",
+                status = "active",
+                artists = listOf("Inkie")
+            ),
+            imagePath = "",
+            thumbnailPath = ""
+        )
+        val fetchGate = CompletableDeferred<Unit>()
+        val gatedSync = object : SyncManager {
+            override val isSyncing: StateFlow<Boolean> = MutableStateFlow(false)
+            override suspend fun syncNow() {}
+            override fun startRealtimeSync(userId: String) {}
+            override fun stopRealtimeSync() {}
+            override suspend fun deleteSpot(uuid: String) {}
+            override suspend fun sharePack(title: String, description: String, authorName: String, spots: List<SpotDetails>): String = ""
+            override suspend fun importPackByCode(code: String): SharedPack = SharedPack("", "", "", "", emptyList())
+            override suspend fun saveImportedPack(sharedPack: SharedPack) {}
+            override suspend fun fetchPublicSpots(minLat: Double, maxLat: Double, minLon: Double, maxLon: Double): List<SpotDetails> {
+                fetchGate.await()
+                return emptyList()
+            }
+        }
+        val hybridRepo = HybridSpotRepository(spotRepo, gatedSync)
+
+        chatRepo.createOrUpdateSession(
+            ChatSession(sessionId = "session-b", title = "Other Session", createdAt = 2000L, lastActiveAt = 2000L)
+        )
+
+        val viewModel = TagAlongViewModel(
+            runner = null,
+            chatRepository = chatRepo,
+            hybridSpotRepository = hybridRepo,
+            initialSessionId = "session-a"
+        )
+        advanceUntilIdle()
+
+        // Start filter in session-a (suspends on fetchGate)
+        viewModel.handleAction(
+            A2UIAction.ClientEvent(
+                name = "filter_by_style",
+                surfaceId = "artist-bio-1",
+                context = mapOf("style" to "stencil")
+            )
+        )
+        // Switch to session-b before fetch finishes
+        viewModel.switchSession("session-b")
+        advanceUntilIdle()
+
+        // Unblock fetch
+        fetchGate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals("session-b", viewModel.uiState.value.sessionId)
+        assertTrue(
+            viewModel.uiState.value.messages.none { it.text?.contains("Session Guard Mural") == true },
+            "Result from session-a must not leak into session-b UI"
+        )
+        val sessionAMessages = chatRepo.getMessagesListForSession("session-a")
+        assertTrue(
+            sessionAMessages.any { it.text.contains("Session Guard Mural") },
+            "Result must still be persisted under captured session-a"
+        )
+        val sessionBMessages = chatRepo.getMessagesListForSession("session-b")
+        assertTrue(
+            sessionBMessages.none { it.text.contains("Session Guard Mural") },
+            "Result must not be persisted under session-b"
+        )
     }
 }
