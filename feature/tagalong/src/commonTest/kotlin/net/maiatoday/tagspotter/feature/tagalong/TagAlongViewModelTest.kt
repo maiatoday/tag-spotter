@@ -40,6 +40,7 @@ import net.maiatoday.tagspotter.core.location.LocationProvider
 import net.maiatoday.tagspotter.core.model.SharedPack
 import net.maiatoday.tagspotter.core.model.Spot
 import net.maiatoday.tagspotter.core.model.SpotDetails
+import net.maiatoday.tagspotter.core.model.SpotOrigin
 import net.maiatoday.tagspotter.core.photo.FakePhotoProcessor
 import net.maiatoday.tagspotter.core.photo.PhotoMetadata
 import net.maiatoday.tagspotter.core.sync.HybridSpotRepository
@@ -2411,6 +2412,109 @@ class TagAlongViewModelTest {
         assertTrue(
             sessionBMessages.none { it.text.contains("Session Guard Mural") },
             "Result must not be persisted under session-b"
+        )
+    }
+
+    @Test
+    fun testUpdateSpotAndAddNoteClientEventsRespectOwnership() = runTest(testDispatcher) {
+        val chatRepo = FakeChatRepository()
+        val localSpotRepo = FakeSpotRepository().apply { activeUid = "user-1" }
+        val syncManager = FakeTestSyncManager()
+        val hybridRepo = HybridSpotRepository(localSpotRepo, syncManager)
+
+        localSpotRepo.saveSpot(
+            spot = Spot(
+                uuid = "owned-vm-spot",
+                latitude = 52.5,
+                longitude = 13.4,
+                createdAt = 1000L,
+                description = "Original Spot",
+                tags = listOf("stencil"),
+                category = "graffiti",
+                status = "active",
+                artists = listOf("Inkie"),
+                ownerUid = "user-1",
+                origin = SpotOrigin.OWN
+            ),
+            imagePath = "/photos/initial.jpg",
+            thumbnailPath = "/thumbs/initial.jpg"
+        )
+        localSpotRepo.savePublicSpot(
+            SpotDetails(
+                spot = Spot(
+                    uuid = "other-vm-spot",
+                    latitude = 52.51,
+                    longitude = 13.41,
+                    createdAt = 1000L,
+                    description = "Other User Public Spot",
+                    tags = listOf("mural"),
+                    category = "graffiti",
+                    status = "active",
+                    artists = listOf("Banksy"),
+                    ownerUid = "user-2",
+                    isPublic = true,
+                    origin = SpotOrigin.PUBLIC_CACHE
+                ),
+                images = emptyList(),
+                notes = emptyList()
+            )
+        )
+
+        val viewModel = TagAlongViewModel(
+            runner = null,
+            chatRepository = chatRepo,
+            hybridSpotRepository = hybridRepo,
+            initialSessionId = "update-spot-session"
+        )
+        advanceUntilIdle()
+
+        // Owner updates metadata + adds photo
+        viewModel.handleAction(
+            A2UIAction.ClientEvent(
+                surfaceId = "surface-1",
+                name = "update_spot",
+                context = mapOf(
+                    "spotUuid" to "owned-vm-spot",
+                    "artist" to "Faith47",
+                    "imagePath" to "/photos/matched.jpg"
+                )
+            )
+        )
+        // Owner adds a note
+        viewModel.handleAction(
+            A2UIAction.ClientEvent(
+                surfaceId = "surface-1",
+                name = "add_note",
+                context = mapOf(
+                    "spotUuid" to "owned-vm-spot",
+                    "noteText" to "Painted in May 2025"
+                )
+            )
+        )
+        // Attempt to update another user's public spot
+        viewModel.handleAction(
+            A2UIAction.ClientEvent(
+                surfaceId = "surface-2",
+                name = "update_spot",
+                context = mapOf(
+                    "spotUuid" to "other-vm-spot",
+                    "artist" to "Unauthorized"
+                )
+            )
+        )
+        advanceUntilIdle()
+
+        val ownedAfter = localSpotRepo.getAllSpots().first().first { it.spot.uuid == "owned-vm-spot" }
+        assertEquals(listOf("Inkie", "Faith47"), ownedAfter.spot.artists)
+        assertEquals(2, ownedAfter.images.size)
+        assertEquals("/photos/matched.jpg", ownedAfter.images.last().imagePath)
+        assertEquals(1, ownedAfter.notes.size)
+        assertEquals("Painted in May 2025", ownedAfter.notes.first().noteText)
+
+        val otherAfter = localSpotRepo.getAllSpots().first().first { it.spot.uuid == "other-vm-spot" }
+        assertEquals(listOf("Banksy"), otherAfter.spot.artists)
+        assertTrue(
+            viewModel.uiState.value.messages.any { it.text?.contains("only update spots that you own") == true }
         )
     }
 }

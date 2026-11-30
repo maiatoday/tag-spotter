@@ -14,6 +14,8 @@ import net.maiatoday.tagspotter.core.model.SharedPack
 import net.maiatoday.tagspotter.core.model.Spot
 import net.maiatoday.tagspotter.core.model.SpotDetails
 import net.maiatoday.tagspotter.core.model.SpotImage
+import net.maiatoday.tagspotter.core.model.SpotNote
+import net.maiatoday.tagspotter.core.model.SpotOrigin
 import net.maiatoday.tagspotter.core.sync.HybridSpotRepository
 import net.maiatoday.tagspotter.core.sync.SyncManager
 import kotlin.test.Test
@@ -38,10 +40,14 @@ class StreetArtToolsTest {
         artworkDate: String = "",
         createdAt: Long = 1000L,
         thumbnailPath: String = "https://images.streetart/$uuid-thumb.jpg",
-        imagePath: String = "/data/images/$uuid.jpg"
+        imagePath: String = "/data/images/$uuid.jpg",
+        id: Long = 1L,
+        ownerUid: String? = null,
+        origin: SpotOrigin = SpotOrigin.OWN
     ): SpotDetails {
         return SpotDetails(
             spot = Spot(
+                id = id,
                 uuid = uuid,
                 latitude = lat,
                 longitude = lon,
@@ -52,12 +58,14 @@ class StreetArtToolsTest {
                 status = "active",
                 artists = artists,
                 artworkDate = artworkDate,
+                ownerUid = ownerUid,
+                origin = origin,
                 isPublic = true
             ),
             images = listOf(
                 SpotImage(
                     id = 1L,
-                    spotId = 1L,
+                    spotId = id,
                     imagePath = imagePath,
                     thumbnailPath = thumbnailPath,
                     timestamp = createdAt,
@@ -69,26 +77,64 @@ class StreetArtToolsTest {
     }
 
     private class FakeSpotRepository(
-        private val spots: List<SpotDetails>
+        initialSpots: List<SpotDetails>
     ) : SpotRepository {
+        val spots = initialSpots.toMutableList()
         val savedSpots = mutableListOf<Spot>()
         override var activeUid: String? = null
         override fun getAllSpots(): Flow<List<SpotDetails>> = flowOf(spots)
         override fun getSpotsByCategory(category: String): Flow<List<SpotDetails>> = flowOf(emptyList())
-        override fun getSpotById(id: Long): Flow<SpotDetails?> = flowOf(null)
+        override fun getSpotById(id: Long): Flow<SpotDetails?> = flowOf(spots.find { it.spot.id == id })
         override suspend fun saveSpot(spot: Spot, imagePath: String, thumbnailPath: String, rating: Long, isMain: Boolean): Long {
             savedSpots.add(spot)
             return savedSpots.size.toLong()
         }
-        override suspend fun addImageToSpot(spotId: Long, imagePath: String, thumbnailPath: String, timestamp: Long, rating: Long, isMain: Boolean): Long = 0L
-        override suspend fun addNoteToSpot(spotId: Long, noteText: String, timestamp: Long): Long = 0L
-        override suspend fun updateSpotStatus(spotId: Long, status: String) {}
-        override suspend fun updateSpotCategory(spotId: Long, category: String) {}
-        override suspend fun updateSpotArtists(spotId: Long, artists: List<String>) {}
-        override suspend fun updateSpotPhotographer(spotId: Long, photographer: String) {}
-        override suspend fun updateSpotTags(spotId: Long, tags: List<String>) {}
-        override suspend fun updateSpotLocation(spotId: Long, latitude: Double, longitude: Double) {}
-        override suspend fun updateSpotDescription(spotId: Long, description: String) {}
+        override suspend fun addImageToSpot(spotId: Long, imagePath: String, thumbnailPath: String, timestamp: Long, rating: Long, isMain: Boolean): Long {
+            val idx = spots.indexOfFirst { it.spot.id == spotId }
+            if (idx < 0) return 0L
+            val newId = (spots[idx].images.size + 1).toLong()
+            spots[idx] = spots[idx].copy(
+                images = spots[idx].images + SpotImage(id = newId, spotId = spotId, imagePath = imagePath, thumbnailPath = thumbnailPath, timestamp = timestamp)
+            )
+            return newId
+        }
+        override suspend fun addNoteToSpot(spotId: Long, noteText: String, timestamp: Long): Long {
+            val idx = spots.indexOfFirst { it.spot.id == spotId }
+            if (idx < 0) return 0L
+            val newId = (spots[idx].notes.size + 1).toLong()
+            spots[idx] = spots[idx].copy(
+                notes = spots[idx].notes + SpotNote(id = newId, spotId = spotId, noteText = noteText, timestamp = timestamp)
+            )
+            return newId
+        }
+        override suspend fun updateSpotStatus(spotId: Long, status: String) {
+            val idx = spots.indexOfFirst { it.spot.id == spotId }
+            if (idx >= 0) spots[idx] = spots[idx].copy(spot = spots[idx].spot.copy(status = status))
+        }
+        override suspend fun updateSpotCategory(spotId: Long, category: String) {
+            val idx = spots.indexOfFirst { it.spot.id == spotId }
+            if (idx >= 0) spots[idx] = spots[idx].copy(spot = spots[idx].spot.copy(category = category))
+        }
+        override suspend fun updateSpotArtists(spotId: Long, artists: List<String>) {
+            val idx = spots.indexOfFirst { it.spot.id == spotId }
+            if (idx >= 0) spots[idx] = spots[idx].copy(spot = spots[idx].spot.copy(artists = artists))
+        }
+        override suspend fun updateSpotPhotographer(spotId: Long, photographer: String) {
+            val idx = spots.indexOfFirst { it.spot.id == spotId }
+            if (idx >= 0) spots[idx] = spots[idx].copy(spot = spots[idx].spot.copy(photographer = photographer))
+        }
+        override suspend fun updateSpotTags(spotId: Long, tags: List<String>) {
+            val idx = spots.indexOfFirst { it.spot.id == spotId }
+            if (idx >= 0) spots[idx] = spots[idx].copy(spot = spots[idx].spot.copy(tags = tags))
+        }
+        override suspend fun updateSpotLocation(spotId: Long, latitude: Double, longitude: Double) {
+            val idx = spots.indexOfFirst { it.spot.id == spotId }
+            if (idx >= 0) spots[idx] = spots[idx].copy(spot = spots[idx].spot.copy(latitude = latitude, longitude = longitude))
+        }
+        override suspend fun updateSpotDescription(spotId: Long, description: String) {
+            val idx = spots.indexOfFirst { it.spot.id == spotId }
+            if (idx >= 0) spots[idx] = spots[idx].copy(spot = spots[idx].spot.copy(description = description))
+        }
         override suspend fun deleteSpot(spotDetails: SpotDetails) {}
         override fun getRecentCustomTags(predefinedTags: Set<String>): Flow<List<String>> = flowOf(emptyList())
         override suspend fun loadTestData() {}
@@ -104,7 +150,10 @@ class StreetArtToolsTest {
         override suspend fun deleteImage(image: SpotImage) {}
         override suspend fun updateImageRating(imageId: Long, rating: Long) {}
         override suspend fun updateImageRemoteUrl(imageId: Long, remoteUrl: String) {}
-        override suspend fun updateSpotArtworkDate(spotId: Long, artworkDate: String) {}
+        override suspend fun updateSpotArtworkDate(spotId: Long, artworkDate: String) {
+            val idx = spots.indexOfFirst { it.spot.id == spotId }
+            if (idx >= 0) spots[idx] = spots[idx].copy(spot = spots[idx].spot.copy(artworkDate = artworkDate))
+        }
         override suspend fun deleteNote(noteId: Long) {}
         override suspend fun updateNote(noteId: Long, noteText: String) {}
         override suspend fun getUnsyncedSpots(): List<SpotDetails> = emptyList()
@@ -422,16 +471,109 @@ class StreetArtToolsTest {
     }
 
     @Test
+    fun updateExistingSpot_updatesOwnedSpotAndAttachesPhoto() = runTest {
+        val owned = createSpot(
+            uuid = "owned-spot",
+            title = "Neon Panther",
+            artists = listOf("Inkie"),
+            lat = 52.52,
+            lon = 13.40,
+            tags = listOf("stencil"),
+            id = 42L,
+            ownerUid = "user-1"
+        )
+        val fakeRepo = FakeSpotRepository(listOf(owned)).apply { activeUid = "user-1" }
+        val tools = StreetArtTools(HybridSpotRepository(fakeRepo, FakeSyncManager(emptyList())))
+
+        val resultJson = tools.updateExistingSpot(
+            spotUuid = "owned-spot",
+            title = "Neon Cyber Panther",
+            description = "Repainted in 2025 with extra chrome highlights.",
+            artist = "Faith47",
+            tags = listOf("chrome"),
+            artworkDate = "2025",
+            imagePath = "/photos/panther-2.jpg",
+            thumbnailPath = "/thumbs/panther-2.jpg"
+        )
+        val result = json.decodeFromString<UpdateSpotResultDto>(resultJson)
+
+        assertTrue(result.updated)
+        assertTrue(result.imageAdded)
+        assertNull(result.errorReason)
+        assertTrue(result.updatedFields.containsAll(listOf("description", "artists", "tags", "artworkDate", "image")))
+
+        val updated = fakeRepo.spots.single()
+        assertEquals("Neon Cyber Panther\nRepainted in 2025 with extra chrome highlights.", updated.spot.description)
+        assertEquals(listOf("Inkie", "Faith47"), updated.spot.artists)
+        assertEquals(listOf("stencil", "chrome"), updated.spot.tags)
+        assertEquals("2025", updated.spot.artworkDate)
+        assertEquals(2, updated.images.size)
+        assertEquals("/photos/panther-2.jpg", updated.images.last().imagePath)
+    }
+
+    @Test
+    fun updateExistingSpot_rejectsNonOwnedSpot() = runTest {
+        val otherSpot = createSpot(
+            uuid = "someone-elses-spot",
+            title = "Public Mural",
+            artists = listOf("Banksy"),
+            lat = 52.52,
+            lon = 13.40,
+            id = 7L,
+            ownerUid = "user-2",
+            origin = SpotOrigin.PUBLIC_CACHE
+        )
+        val fakeRepo = FakeSpotRepository(listOf(otherSpot)).apply { activeUid = "user-1" }
+        val tools = StreetArtTools(HybridSpotRepository(fakeRepo, FakeSyncManager(emptyList())))
+
+        val nearby = json.decodeFromString<List<SpotSummaryDto>>(tools.getNearbySpots(52.52, 13.40, 500.0))
+        assertFalse(nearby.single().isEditable)
+
+        val resultJson = tools.updateExistingSpot(spotUuid = "someone-elses-spot", artist = "Wrong Artist")
+        val result = json.decodeFromString<UpdateSpotResultDto>(resultJson)
+
+        assertFalse(result.updated)
+        assertNotNull(result.errorReason)
+        assertTrue(result.errorReason.contains("own", ignoreCase = true))
+        assertEquals(listOf("Banksy"), fakeRepo.spots.single().spot.artists)
+    }
+
+    @Test
+    fun addNoteToSpot_addsNoteForOwnerAndRejectsNonOwner() = runTest {
+        val owned = createSpot("owned-note-spot", "Alley Fox", listOf("ROA"), 52.5, 13.4, id = 11L, ownerUid = "user-1")
+        val other = createSpot("other-note-spot", "Other Fox", listOf("ROA"), 52.5, 13.4, id = 12L, ownerUid = "user-2")
+        val fakeRepo = FakeSpotRepository(listOf(owned, other)).apply { activeUid = "user-1" }
+        val tools = StreetArtTools(HybridSpotRepository(fakeRepo, FakeSyncManager(emptyList())))
+
+        val okResult = json.decodeFromString<AddNoteResultDto>(
+            tools.addNoteToSpot(spotUuid = "owned-note-spot", noteText = "Commissioned for Urban Nation.")
+        )
+        assertTrue(okResult.added)
+        assertNotNull(okResult.noteId)
+        assertNull(okResult.errorReason)
+        assertEquals(1, fakeRepo.spots.first { it.spot.uuid == "owned-note-spot" }.notes.size)
+
+        val deniedResult = json.decodeFromString<AddNoteResultDto>(
+            tools.addNoteToSpot(spotUuid = "other-note-spot", noteText = "Should not save")
+        )
+        assertFalse(deniedResult.added)
+        assertNotNull(deniedResult.errorReason)
+        assertEquals(0, fakeRepo.spots.first { it.spot.uuid == "other-note-spot" }.notes.size)
+    }
+
+    @Test
     fun toTools_generatesExpectedAdkTools() {
         val tools = createTools()
         val adkTools = tools.toTools()
 
-        assertEquals(5, adkTools.size)
+        assertEquals(7, adkTools.size)
         val toolNames = adkTools.map { it.name }.toSet()
         assertTrue(toolNames.contains("getNearbySpots"))
         assertTrue(toolNames.contains("generateWalkingTour"))
         assertTrue(toolNames.contains("getArtistBio"))
         assertTrue(toolNames.contains("identifyMuralByPhoto"))
         assertTrue(toolNames.contains("saveNewSpot"))
+        assertTrue(toolNames.contains("updateExistingSpot"))
+        assertTrue(toolNames.contains("addNoteToSpot"))
     }
 }

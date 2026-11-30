@@ -6,10 +6,27 @@ import net.maiatoday.tagspotter.core.model.Spot
 import net.maiatoday.tagspotter.core.model.SpotDetails
 import kotlin.math.*
 
+sealed interface SpotMutationResult {
+    data class Success(
+        val spotUuid: String,
+        val updatedFields: List<String> = emptyList(),
+        val noteId: Long? = null,
+        val imageId: Long? = null
+    ) : SpotMutationResult
+
+    data object NotFound : SpotMutationResult
+    data object NotOwner : SpotMutationResult
+    data class ValidationError(val message: String) : SpotMutationResult
+}
+
 class HybridSpotRepository(
     private val localRepository: SpotRepository,
     private val syncManager: SyncManager
 ) {
+    /**
+     * Returns true if the current active user is allowed to edit [spot].
+     */
+    fun canEdit(spot: Spot): Boolean = spot.isEditableBy(localRepository.activeUid)
 
     /**
      * Fetches spots within a given radius in kilometers from the given coordinate,
@@ -86,6 +103,201 @@ class HybridSpotRepository(
         thumbnailPath: String = ""
     ): Long {
         return localRepository.saveSpot(spot, imagePath, thumbnailPath)
+    }
+
+    /**
+     * Updates an existing spot owned by the current user.
+     *
+     * Only non-null/non-blank fields are updated. Tags and artists are merged
+     * case-insensitively with existing values so partial updates do not clobber
+     * previously cataloged metadata.
+     */
+    suspend fun updateSpot(
+        uuid: String,
+        description: String? = null,
+        category: String? = null,
+        artists: List<String>? = null,
+        tags: List<String>? = null,
+        status: String? = null,
+        artworkDate: String? = null,
+        latitude: Double? = null,
+        longitude: Double? = null,
+        imagePath: String? = null,
+        thumbnailPath: String? = null,
+        timestamp: Long = 0L
+    ): SpotMutationResult {
+        val cleanUuid = uuid.trim()
+        if (cleanUuid.isBlank()) {
+            return SpotMutationResult.ValidationError("Spot UUID is required.")
+        }
+
+        val normalizedStatus = status?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        if (normalizedStatus != null && normalizedStatus != "active" && normalizedStatus != "erased") {
+            return SpotMutationResult.ValidationError("Status must be 'active' or 'erased'.")
+        }
+
+        val local = resolveEditableLocalSpot(cleanUuid)
+        if (local is SpotMutationResult) return local
+        val existing = local as SpotDetails
+        val spotId = existing.spot.id
+
+        val updatedFields = mutableListOf<String>()
+        var addedImageId: Long? = null
+
+        val cleanDescription = description?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleanDescription != null) {
+            localRepository.updateSpotDescription(spotId, cleanDescription)
+            updatedFields.add("description")
+        }
+
+        val extraTagsFromCategory = mutableListOf<String>()
+        val cleanCategory = category?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleanCategory != null) {
+            val normalizedCategory = cleanCategory.lowercase()
+            if (normalizedCategory in Spot.CATEGORIES) {
+                localRepository.updateSpotCategory(spotId, normalizedCategory)
+                updatedFields.add("category")
+            } else {
+                extraTagsFromCategory.add(cleanCategory)
+            }
+        }
+
+        val incomingTags = ((tags ?: emptyList()) + extraTagsFromCategory)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+        if (incomingTags.isNotEmpty()) {
+            val mergedTags = mergeCaseInsensitive(existing.spot.tags, incomingTags)
+            localRepository.updateSpotTags(spotId, mergedTags)
+            updatedFields.add("tags")
+        }
+
+        val incomingArtists = (artists ?: emptyList())
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+        if (incomingArtists.isNotEmpty()) {
+            val mergedArtists = mergeCaseInsensitive(existing.spot.artists, incomingArtists)
+            localRepository.updateSpotArtists(spotId, mergedArtists)
+            updatedFields.add("artists")
+        }
+
+        if (normalizedStatus != null) {
+            localRepository.updateSpotStatus(spotId, normalizedStatus)
+            updatedFields.add("status")
+        }
+
+        val cleanArtworkDate = artworkDate?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleanArtworkDate != null) {
+            localRepository.updateSpotArtworkDate(spotId, cleanArtworkDate)
+            updatedFields.add("artworkDate")
+        }
+
+        if (latitude != null && longitude != null && (latitude != 0.0 || longitude != 0.0)) {
+            localRepository.updateSpotLocation(spotId, latitude, longitude)
+            updatedFields.add("location")
+        }
+
+        val cleanImagePath = imagePath?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleanImagePath != null) {
+            val cleanThumb = thumbnailPath?.trim()?.ifBlank { cleanImagePath } ?: cleanImagePath
+            addedImageId = localRepository.addImageToSpot(spotId, cleanImagePath, cleanThumb, timestamp)
+            updatedFields.add("image")
+        }
+
+        if (updatedFields.isEmpty()) {
+            return SpotMutationResult.ValidationError("No fields provided to update.")
+        }
+
+        return SpotMutationResult.Success(
+            spotUuid = existing.spot.uuid,
+            updatedFields = updatedFields,
+            imageId = addedImageId
+        )
+    }
+
+    /**
+     * Appends a timestamped note to an existing spot owned by the current user.
+     */
+    suspend fun addNoteToSpot(
+        uuid: String,
+        noteText: String,
+        timestamp: Long
+    ): SpotMutationResult {
+        val cleanUuid = uuid.trim()
+        if (cleanUuid.isBlank()) {
+            return SpotMutationResult.ValidationError("Spot UUID is required.")
+        }
+        val cleanNote = noteText.trim()
+        if (cleanNote.isBlank()) {
+            return SpotMutationResult.ValidationError("Note text cannot be blank.")
+        }
+
+        val local = resolveEditableLocalSpot(cleanUuid)
+        if (local is SpotMutationResult) return local
+        val existing = local as SpotDetails
+
+        val noteId = localRepository.addNoteToSpot(existing.spot.id, cleanNote, timestamp)
+        return SpotMutationResult.Success(
+            spotUuid = existing.spot.uuid,
+            updatedFields = listOf("notes"),
+            noteId = noteId
+        )
+    }
+
+    /**
+     * Attaches an additional photo to an existing spot owned by the current user.
+     */
+    suspend fun addImageToSpot(
+        uuid: String,
+        imagePath: String,
+        thumbnailPath: String = "",
+        timestamp: Long
+    ): SpotMutationResult {
+        val cleanUuid = uuid.trim()
+        if (cleanUuid.isBlank()) {
+            return SpotMutationResult.ValidationError("Spot UUID is required.")
+        }
+        val cleanImage = imagePath.trim()
+        if (cleanImage.isBlank()) {
+            return SpotMutationResult.ValidationError("Image path cannot be blank.")
+        }
+
+        val local = resolveEditableLocalSpot(cleanUuid)
+        if (local is SpotMutationResult) return local
+        val existing = local as SpotDetails
+
+        val cleanThumb = thumbnailPath.trim().ifBlank { cleanImage }
+        val imageId = localRepository.addImageToSpot(existing.spot.id, cleanImage, cleanThumb, timestamp)
+        return SpotMutationResult.Success(
+            spotUuid = existing.spot.uuid,
+            updatedFields = listOf("image"),
+            imageId = imageId
+        )
+    }
+
+    private suspend fun resolveEditableLocalSpot(uuid: String): Any {
+        val local = localRepository.getAllSpots().first().find { it.spot.uuid == uuid }
+        if (local == null) {
+            val existsRemotely = try {
+                syncManager.fetchPublicSpots().any { it.spot.uuid == uuid }
+            } catch (_: Exception) {
+                false
+            }
+            return if (existsRemotely) SpotMutationResult.NotOwner else SpotMutationResult.NotFound
+        }
+        if (!canEdit(local.spot)) {
+            return SpotMutationResult.NotOwner
+        }
+        return local
+    }
+
+    private fun mergeCaseInsensitive(existing: List<String>, incoming: List<String>): List<String> {
+        val result = existing.map { it.trim() }.filter { it.isNotEmpty() }.toMutableList()
+        for (item in incoming) {
+            if (result.none { it.equals(item, ignoreCase = true) }) {
+                result.add(item)
+            }
+        }
+        return result
     }
 
     /**

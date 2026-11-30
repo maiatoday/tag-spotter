@@ -46,6 +46,7 @@ import net.maiatoday.tagspotter.core.model.SpotOrigin
 import net.maiatoday.tagspotter.core.model.generateUuid
 import net.maiatoday.tagspotter.core.photo.PhotoProcessor
 import net.maiatoday.tagspotter.core.sync.HybridSpotRepository
+import net.maiatoday.tagspotter.core.sync.SpotMutationResult
 import net.maiatoday.tagspotter.core.ui.MapFocusTarget
 import net.maiatoday.tagspotter.core.ui.MapMarker
 
@@ -1081,6 +1082,113 @@ class TagAlongViewModel(
                                         focusedTitle = title,
                                         mapMarkers = markers
                                     )
+                                }
+                            }
+                        }
+                    }
+                    "update_spot", "updateSpot" -> {
+                        val spotUuid = (action.context["spotUuid"] ?: action.context["spotId"] ?: action.context["uuid"] ?: action.context["id"])?.toString().orEmpty()
+                        val title = (action.context["title"] ?: action.context["name"])?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                        val description = action.context["description"]?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                        val resolvedDescription = when {
+                            title != null && description != null && description != title -> "$title\n$description"
+                            title != null -> title
+                            description != null -> description
+                            else -> null
+                        }
+                        val artist = action.context["artist"]?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                        val artistsList = buildList {
+                            artist?.let { add(it) }
+                            (action.context["artists"] as? List<*>)?.mapNotNull { it?.toString()?.trim()?.takeIf { s -> s.isNotEmpty() } }?.let { addAll(it) }
+                        }.takeIf { it.isNotEmpty() }
+                        val tagsList = (action.context["tags"] as? List<*>)?.mapNotNull { it?.toString()?.trim()?.takeIf { s -> s.isNotEmpty() } }?.takeIf { it.isNotEmpty() }
+                        val category = action.context["category"]?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                        val status = action.context["status"]?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                        val artworkDate = action.context["artworkDate"]?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                        val lat = (action.context["latitude"] as? Number)?.toDouble()
+                            ?: (action.context["lat"] as? Number)?.toDouble()
+                            ?: action.context["latitude"]?.toString()?.toDoubleOrNull()
+                            ?: action.context["lat"]?.toString()?.toDoubleOrNull()
+                        val lon = (action.context["longitude"] as? Number)?.toDouble()
+                            ?: (action.context["lng"] as? Number)?.toDouble()
+                            ?: (action.context["lon"] as? Number)?.toDouble()
+                            ?: action.context["longitude"]?.toString()?.toDoubleOrNull()
+                            ?: action.context["lng"]?.toString()?.toDoubleOrNull()
+                            ?: action.context["lon"]?.toString()?.toDoubleOrNull()
+                        val rawImagePath = (action.context["imagePath"] ?: action.context["imageUrl"] ?: action.context["photoUri"] ?: action.context["imageUri"])?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                        val rawThumbPath = action.context["thumbnailPath"]?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+
+                        viewModelScope.launch {
+                            val repo = hybridSpotRepository ?: return@launch
+                            var resolvedThumb = rawThumbPath
+                            if (!rawImagePath.isNullOrBlank() && resolvedThumb.isNullOrBlank() && photoProcessor != null) {
+                                resolvedThumb = runCatching { photoProcessor.createThumbnailFromUri(rawImagePath) }.getOrNull()
+                            }
+                            when (
+                                val result = repo.updateSpot(
+                                    uuid = spotUuid,
+                                    description = resolvedDescription,
+                                    category = category,
+                                    artists = artistsList,
+                                    tags = tagsList,
+                                    status = status,
+                                    artworkDate = artworkDate,
+                                    latitude = lat,
+                                    longitude = lon,
+                                    imagePath = rawImagePath,
+                                    thumbnailPath = resolvedThumb,
+                                    timestamp = epochMillis()
+                                )
+                            ) {
+                                is SpotMutationResult.Success -> {
+                                    engine?.updateDataModel(
+                                        surfaceId = action.surfaceId,
+                                        path = "/spot/isSaved",
+                                        value = true
+                                    )
+                                    appendLocalAgentFeedback("Updated spot (${result.updatedFields.joinToString(", ")}).")
+                                }
+                                SpotMutationResult.NotOwner -> {
+                                    appendLocalAgentFeedback("You can only update spots that you own.")
+                                }
+                                SpotMutationResult.NotFound -> {
+                                    appendLocalAgentFeedback("Couldn't find that spot to update.")
+                                }
+                                is SpotMutationResult.ValidationError -> {
+                                    appendLocalAgentFeedback(result.message)
+                                }
+                            }
+                        }
+                    }
+                    "add_note", "addNote" -> {
+                        val spotUuid = (action.context["spotUuid"] ?: action.context["spotId"] ?: action.context["uuid"] ?: action.context["id"])?.toString().orEmpty()
+                        val noteText = (action.context["noteText"] ?: action.context["note"] ?: action.context["text"])?.toString().orEmpty()
+
+                        viewModelScope.launch {
+                            val repo = hybridSpotRepository ?: return@launch
+                            when (
+                                val result = repo.addNoteToSpot(
+                                    uuid = spotUuid,
+                                    noteText = noteText,
+                                    timestamp = epochMillis()
+                                )
+                            ) {
+                                is SpotMutationResult.Success -> {
+                                    engine?.updateDataModel(
+                                        surfaceId = action.surfaceId,
+                                        path = "/spot/noteAdded",
+                                        value = true
+                                    )
+                                    appendLocalAgentFeedback("Added note to spot.")
+                                }
+                                SpotMutationResult.NotOwner -> {
+                                    appendLocalAgentFeedback("You can only add notes to spots that you own.")
+                                }
+                                SpotMutationResult.NotFound -> {
+                                    appendLocalAgentFeedback("Couldn't find that spot to add a note.")
+                                }
+                                is SpotMutationResult.ValidationError -> {
+                                    appendLocalAgentFeedback(result.message)
                                 }
                             }
                         }

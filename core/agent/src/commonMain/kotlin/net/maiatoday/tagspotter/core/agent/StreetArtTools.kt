@@ -11,6 +11,7 @@ import net.maiatoday.tagspotter.core.location.LocationProvider
 import net.maiatoday.tagspotter.core.model.Spot
 import net.maiatoday.tagspotter.core.model.SpotDetails
 import net.maiatoday.tagspotter.core.sync.HybridSpotRepository
+import net.maiatoday.tagspotter.core.sync.SpotMutationResult
 
 @Serializable
 data class SpotSummaryDto(
@@ -22,7 +23,8 @@ data class SpotSummaryDto(
     val category: String,
     val tags: List<String>,
     val description: String,
-    val imageUrl: String = ""
+    val imageUrl: String = "",
+    val isEditable: Boolean = false
 )
 
 @Serializable
@@ -75,7 +77,8 @@ data class MuralIdentificationDto(
     val description: String = "",
     val latitude: Double = 0.0,
     val longitude: Double = 0.0,
-    val imageUrl: String = ""
+    val imageUrl: String = "",
+    val isEditable: Boolean = false
 )
 
 @Serializable
@@ -84,6 +87,23 @@ data class SavedSpotConfirmationDto(
     val title: String,
     val category: String,
     val isSaved: Boolean = true
+)
+
+@Serializable
+data class UpdateSpotResultDto(
+    val updated: Boolean,
+    val spotUuid: String,
+    val updatedFields: List<String> = emptyList(),
+    val imageAdded: Boolean = false,
+    val errorReason: String? = null
+)
+
+@Serializable
+data class AddNoteResultDto(
+    val added: Boolean,
+    val spotUuid: String,
+    val noteId: Long? = null,
+    val errorReason: String? = null
 )
 
 class StreetArtTools(
@@ -134,7 +154,8 @@ class StreetArtTools(
                 category = detail.spot.category,
                 tags = detail.spot.tags,
                 description = detail.spot.description,
-                imageUrl = detail.images.firstOrNull()?.thumbnailPath ?: ""
+                imageUrl = detail.images.firstOrNull()?.thumbnailPath ?: "",
+                isEditable = hybridSpotRepository.canEdit(detail.spot)
             )
         }
         return json.encodeToString(summaries)
@@ -342,7 +363,8 @@ class StreetArtTools(
                     description = bestMatch.spot.description,
                     latitude = bestMatch.spot.latitude,
                     longitude = bestMatch.spot.longitude,
-                    imageUrl = bestMatch.images.firstOrNull()?.thumbnailPath ?: ""
+                    imageUrl = bestMatch.images.firstOrNull()?.thumbnailPath ?: "",
+                    isEditable = hybridSpotRepository.canEdit(bestMatch.spot)
                 )
             )
         } else {
@@ -416,6 +438,122 @@ class StreetArtTools(
                 isSaved = true
             )
         )
+    }
+
+    @Tool(
+        name = "updateExistingSpot",
+        description = "Updates an existing street art spot's metadata and/or attaches a newly matched photo. Only succeeds if the current user owns the spot."
+    )
+    suspend fun updateExistingSpot(
+        @Param(description = "UUID of the existing spot to update") spotUuid: String,
+        @Param(description = "Optional updated title or headline for the spot") title: String? = null,
+        @Param(description = "Optional updated description or details for the spot") description: String? = null,
+        @Param(description = "Optional updated category (graffiti, sculpture, nature, architecture, public_place, food)") category: String? = null,
+        @Param(description = "Optional artist or crew name to add") artist: String? = null,
+        @Param(description = "Optional list of artist or crew names to add") artists: List<String>? = null,
+        @Param(description = "Optional list of style tags or keywords to add") tags: List<String>? = null,
+        @Param(description = "Optional updated status ('active' or 'erased')") status: String? = null,
+        @Param(description = "Optional artwork creation date or year (e.g. '2024' or '2024-05')") artworkDate: String? = null,
+        @Param(description = "Optional updated latitude GPS coordinate") latitude: Double? = null,
+        @Param(description = "Optional updated longitude GPS coordinate") longitude: Double? = null,
+        @Param(description = "Optional image file path or URI to attach to the existing spot") imagePath: String? = null,
+        @Param(description = "Optional thumbnail file path or URI for the attached photo") thumbnailPath: String? = null
+    ): String {
+        val cleanTitle = title?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanDescription = description?.trim()?.takeIf { it.isNotEmpty() }
+        val resolvedDescription = when {
+            cleanTitle != null && cleanDescription != null && cleanDescription != cleanTitle ->
+                "$cleanTitle\n$cleanDescription"
+            cleanTitle != null -> cleanTitle
+            cleanDescription != null -> cleanDescription
+            else -> null
+        }
+
+        val combinedArtists = buildList {
+            artist?.trim()?.takeIf { it.isNotEmpty() }?.let { add(it) }
+            artists?.forEach { name ->
+                name.trim().takeIf { it.isNotEmpty() }?.let { add(it) }
+            }
+        }.takeIf { it.isNotEmpty() }
+
+        val result = hybridSpotRepository.updateSpot(
+            uuid = spotUuid,
+            description = resolvedDescription,
+            category = category,
+            artists = combinedArtists,
+            tags = tags,
+            status = status,
+            artworkDate = artworkDate,
+            latitude = latitude,
+            longitude = longitude,
+            imagePath = imagePath,
+            thumbnailPath = thumbnailPath,
+            timestamp = epochMillis()
+        )
+
+        val dto = when (result) {
+            is SpotMutationResult.Success -> UpdateSpotResultDto(
+                updated = true,
+                spotUuid = result.spotUuid,
+                updatedFields = result.updatedFields,
+                imageAdded = result.imageId != null
+            )
+            SpotMutationResult.NotFound -> UpdateSpotResultDto(
+                updated = false,
+                spotUuid = spotUuid,
+                errorReason = "Spot not found."
+            )
+            SpotMutationResult.NotOwner -> UpdateSpotResultDto(
+                updated = false,
+                spotUuid = spotUuid,
+                errorReason = "Permission denied: you can only update spots that you own."
+            )
+            is SpotMutationResult.ValidationError -> UpdateSpotResultDto(
+                updated = false,
+                spotUuid = spotUuid,
+                errorReason = result.message
+            )
+        }
+        return json.encodeToString(dto)
+    }
+
+    @Tool(
+        name = "addNoteToSpot",
+        description = "Adds a timestamped note (such as background info, artist history, or condition updates) to an existing spot owned by the current user."
+    )
+    suspend fun addNoteToSpot(
+        @Param(description = "UUID of the existing spot") spotUuid: String,
+        @Param(description = "The note text to append to the spot") noteText: String
+    ): String {
+        val result = hybridSpotRepository.addNoteToSpot(
+            uuid = spotUuid,
+            noteText = noteText,
+            timestamp = epochMillis()
+        )
+
+        val dto = when (result) {
+            is SpotMutationResult.Success -> AddNoteResultDto(
+                added = true,
+                spotUuid = result.spotUuid,
+                noteId = result.noteId
+            )
+            SpotMutationResult.NotFound -> AddNoteResultDto(
+                added = false,
+                spotUuid = spotUuid,
+                errorReason = "Spot not found."
+            )
+            SpotMutationResult.NotOwner -> AddNoteResultDto(
+                added = false,
+                spotUuid = spotUuid,
+                errorReason = "Permission denied: you can only add notes to spots that you own."
+            )
+            is SpotMutationResult.ValidationError -> AddNoteResultDto(
+                added = false,
+                spotUuid = spotUuid,
+                errorReason = result.message
+            )
+        }
+        return json.encodeToString(dto)
     }
 
     companion object {

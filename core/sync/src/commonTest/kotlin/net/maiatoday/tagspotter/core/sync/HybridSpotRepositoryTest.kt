@@ -13,8 +13,11 @@ import net.maiatoday.tagspotter.core.model.Spot
 import net.maiatoday.tagspotter.core.model.SpotDetails
 import net.maiatoday.tagspotter.core.model.SpotImage
 import net.maiatoday.tagspotter.core.model.SpotNote
+import net.maiatoday.tagspotter.core.model.SpotOrigin
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -81,15 +84,50 @@ class HybridSpotRepositoryTest {
             )
             return id
         }
-        override suspend fun addImageToSpot(spotId: Long, imagePath: String, thumbnailPath: String, timestamp: Long, rating: Long, isMain: Boolean): Long = 0L
-        override suspend fun addNoteToSpot(spotId: Long, noteText: String, timestamp: Long): Long = 0L
-        override suspend fun updateSpotStatus(spotId: Long, status: String) {}
-        override suspend fun updateSpotCategory(spotId: Long, category: String) {}
-        override suspend fun updateSpotArtists(spotId: Long, artists: List<String>) {}
-        override suspend fun updateSpotPhotographer(spotId: Long, photographer: String) {}
-        override suspend fun updateSpotTags(spotId: Long, tags: List<String>) {}
-        override suspend fun updateSpotLocation(spotId: Long, latitude: Double, longitude: Double) {}
-        override suspend fun updateSpotDescription(spotId: Long, description: String) {}
+        override suspend fun addImageToSpot(spotId: Long, imagePath: String, thumbnailPath: String, timestamp: Long, rating: Long, isMain: Boolean): Long {
+            val idx = spotsList.indexOfFirst { it.spot.id == spotId }
+            if (idx < 0) return 0L
+            val newId = (spotsList[idx].images.size + 1).toLong()
+            val newImg = SpotImage(id = newId, spotId = spotId, imagePath = imagePath, thumbnailPath = thumbnailPath, timestamp = timestamp, rating = rating, isMain = isMain)
+            spotsList[idx] = spotsList[idx].copy(images = spotsList[idx].images + newImg)
+            return newId
+        }
+        override suspend fun addNoteToSpot(spotId: Long, noteText: String, timestamp: Long): Long {
+            val idx = spotsList.indexOfFirst { it.spot.id == spotId }
+            if (idx < 0) return 0L
+            val newId = (spotsList[idx].notes.size + 1).toLong()
+            val newNote = SpotNote(id = newId, spotId = spotId, noteText = noteText, timestamp = timestamp)
+            spotsList[idx] = spotsList[idx].copy(notes = spotsList[idx].notes + newNote)
+            return newId
+        }
+        override suspend fun updateSpotStatus(spotId: Long, status: String) {
+            val idx = spotsList.indexOfFirst { it.spot.id == spotId }
+            if (idx >= 0) spotsList[idx] = spotsList[idx].copy(spot = spotsList[idx].spot.copy(status = status))
+        }
+        override suspend fun updateSpotCategory(spotId: Long, category: String) {
+            val idx = spotsList.indexOfFirst { it.spot.id == spotId }
+            if (idx >= 0) spotsList[idx] = spotsList[idx].copy(spot = spotsList[idx].spot.copy(category = category))
+        }
+        override suspend fun updateSpotArtists(spotId: Long, artists: List<String>) {
+            val idx = spotsList.indexOfFirst { it.spot.id == spotId }
+            if (idx >= 0) spotsList[idx] = spotsList[idx].copy(spot = spotsList[idx].spot.copy(artists = artists))
+        }
+        override suspend fun updateSpotPhotographer(spotId: Long, photographer: String) {
+            val idx = spotsList.indexOfFirst { it.spot.id == spotId }
+            if (idx >= 0) spotsList[idx] = spotsList[idx].copy(spot = spotsList[idx].spot.copy(photographer = photographer))
+        }
+        override suspend fun updateSpotTags(spotId: Long, tags: List<String>) {
+            val idx = spotsList.indexOfFirst { it.spot.id == spotId }
+            if (idx >= 0) spotsList[idx] = spotsList[idx].copy(spot = spotsList[idx].spot.copy(tags = tags))
+        }
+        override suspend fun updateSpotLocation(spotId: Long, latitude: Double, longitude: Double) {
+            val idx = spotsList.indexOfFirst { it.spot.id == spotId }
+            if (idx >= 0) spotsList[idx] = spotsList[idx].copy(spot = spotsList[idx].spot.copy(latitude = latitude, longitude = longitude))
+        }
+        override suspend fun updateSpotDescription(spotId: Long, description: String) {
+            val idx = spotsList.indexOfFirst { it.spot.id == spotId }
+            if (idx >= 0) spotsList[idx] = spotsList[idx].copy(spot = spotsList[idx].spot.copy(description = description))
+        }
         override suspend fun deleteSpot(spotDetails: SpotDetails) {}
         override fun getRecentCustomTags(predefinedTags: Set<String>): Flow<List<String>> = flowOf(emptyList())
         override suspend fun loadTestData() {}
@@ -109,7 +147,10 @@ class HybridSpotRepositoryTest {
         override suspend fun setMainImage(spotId: Long, imageId: Long) {}
         override suspend fun deleteImage(image: SpotImage) {}
         override suspend fun updateImageRating(imageId: Long, rating: Long) {}
-        override suspend fun updateSpotArtworkDate(spotId: Long, artworkDate: String) {}
+        override suspend fun updateSpotArtworkDate(spotId: Long, artworkDate: String) {
+            val idx = spotsList.indexOfFirst { it.spot.id == spotId }
+            if (idx >= 0) spotsList[idx] = spotsList[idx].copy(spot = spotsList[idx].spot.copy(artworkDate = artworkDate))
+        }
         override suspend fun deleteNote(noteId: Long) {}
         override suspend fun updateNote(noteId: Long, noteText: String) {}
         override suspend fun getUnsyncedSpots(): List<SpotDetails> = emptyList()
@@ -293,5 +334,177 @@ class HybridSpotRepositoryTest {
         val imported = hybridRepo.getSpotByUuid("star-remote")
         assertNotNull(imported)
         assertTrue(imported.spot.isStarred)
+    }
+
+    @Test
+    fun testUpdateSpotSucceedsForOwnerAndMergesMetadataAndPhoto() = runTest {
+        val ownedSpot = SpotDetails(
+            spot = Spot(
+                id = 10L,
+                uuid = "owned-1",
+                latitude = 52.5,
+                longitude = 13.4,
+                createdAt = 1000L,
+                description = "Original Title",
+                tags = listOf("stencil"),
+                category = "graffiti",
+                status = "active",
+                artists = listOf("Inkie"),
+                ownerUid = "user-1",
+                origin = SpotOrigin.OWN
+            ),
+            images = emptyList(),
+            notes = emptyList()
+        )
+        val localRepo = TestSpotRepository(listOf(ownedSpot)).apply { activeUid = "user-1" }
+        val hybridRepo = HybridSpotRepository(localRepo, TestSyncManager(emptyList()))
+
+        val result = hybridRepo.updateSpot(
+            uuid = "owned-1",
+            description = "Updated Title\nMore detail",
+            artists = listOf("inkie", "Faith47"),
+            tags = listOf("STENCIL", "mural"),
+            artworkDate = "2025",
+            imagePath = "/photos/new.jpg",
+            thumbnailPath = "/thumbs/new.jpg",
+            timestamp = 2000L
+        )
+
+        val success = assertIs<SpotMutationResult.Success>(result)
+        assertEquals("owned-1", success.spotUuid)
+        assertTrue(success.updatedFields.containsAll(listOf("description", "artists", "tags", "artworkDate", "image")))
+        assertNotNull(success.imageId)
+
+        val updated = hybridRepo.getSpotByUuid("owned-1")
+        assertNotNull(updated)
+        assertEquals("Updated Title\nMore detail", updated.spot.description)
+        assertEquals(listOf("Inkie", "Faith47"), updated.spot.artists)
+        assertEquals(listOf("stencil", "mural"), updated.spot.tags)
+        assertEquals("2025", updated.spot.artworkDate)
+        assertEquals(1, updated.images.size)
+        assertEquals("/photos/new.jpg", updated.images.first().imagePath)
+        assertEquals("/thumbs/new.jpg", updated.images.first().thumbnailPath)
+    }
+
+    @Test
+    fun testUpdateSpotRejectsNonOwnerImportedAndPublicSpots() = runTest {
+        val otherOwnerSpot = SpotDetails(
+            spot = Spot(
+                id = 1L,
+                uuid = "other-user-spot",
+                latitude = 52.5,
+                longitude = 13.4,
+                createdAt = 1000L,
+                description = "Other User Spot",
+                tags = emptyList(),
+                category = "graffiti",
+                status = "active",
+                ownerUid = "user-2",
+                origin = SpotOrigin.OWN
+            ),
+            images = emptyList(),
+            notes = emptyList()
+        )
+        val importedSpot = SpotDetails(
+            spot = Spot(
+                id = 2L,
+                uuid = "imported-spot",
+                latitude = 52.5,
+                longitude = 13.4,
+                createdAt = 1000L,
+                description = "Imported Spot",
+                tags = emptyList(),
+                category = "graffiti",
+                status = "active",
+                origin = SpotOrigin.IMPORTED,
+                isImported = true
+            ),
+            images = emptyList(),
+            notes = emptyList()
+        )
+        val publicCacheSpot = SpotDetails(
+            spot = Spot(
+                id = 3L,
+                uuid = "public-cache-spot",
+                latitude = 52.5,
+                longitude = 13.4,
+                createdAt = 1000L,
+                description = "Public Cache Spot",
+                tags = emptyList(),
+                category = "graffiti",
+                status = "active",
+                ownerUid = "user-2",
+                isPublic = true,
+                origin = SpotOrigin.PUBLIC_CACHE
+            ),
+            images = emptyList(),
+            notes = emptyList()
+        )
+        val remoteOnlySpot = createSpotDetail(uuid = "remote-only", lat = 52.5, lon = 13.4)
+
+        val localRepo = TestSpotRepository(listOf(otherOwnerSpot, importedSpot, publicCacheSpot)).apply {
+            activeUid = "user-1"
+        }
+        val hybridRepo = HybridSpotRepository(localRepo, TestSyncManager(listOf(remoteOnlySpot)))
+
+        assertFalse(hybridRepo.canEdit(otherOwnerSpot.spot))
+        assertFalse(hybridRepo.canEdit(importedSpot.spot))
+        assertFalse(hybridRepo.canEdit(publicCacheSpot.spot))
+
+        assertEquals(SpotMutationResult.NotOwner, hybridRepo.updateSpot(uuid = "other-user-spot", description = "Hack"))
+        assertEquals(SpotMutationResult.NotOwner, hybridRepo.updateSpot(uuid = "imported-spot", description = "Hack"))
+        assertEquals(SpotMutationResult.NotOwner, hybridRepo.updateSpot(uuid = "public-cache-spot", description = "Hack"))
+        assertEquals(SpotMutationResult.NotOwner, hybridRepo.updateSpot(uuid = "remote-only", description = "Hack"))
+        assertEquals(SpotMutationResult.NotFound, hybridRepo.updateSpot(uuid = "missing-uuid", description = "Test"))
+    }
+
+    @Test
+    fun testAddNoteToSpotEnforcesOwnershipAndValidation() = runTest {
+        val localOnlySpot = SpotDetails(
+            spot = Spot(
+                id = 5L,
+                uuid = "local-spot",
+                latitude = 52.5,
+                longitude = 13.4,
+                createdAt = 1000L,
+                description = "Local Mural",
+                tags = emptyList(),
+                category = "graffiti",
+                status = "active",
+                ownerUid = null,
+                origin = SpotOrigin.OWN
+            ),
+            images = emptyList(),
+            notes = emptyList()
+        )
+        val otherSpot = SpotDetails(
+            spot = Spot(
+                id = 6L,
+                uuid = "other-spot",
+                latitude = 52.5,
+                longitude = 13.4,
+                createdAt = 1000L,
+                description = "Other Mural",
+                tags = emptyList(),
+                category = "graffiti",
+                status = "active",
+                ownerUid = "user-2",
+                origin = SpotOrigin.OWN
+            ),
+            images = emptyList(),
+            notes = emptyList()
+        )
+        val localRepo = TestSpotRepository(listOf(localOnlySpot, otherSpot)).apply { activeUid = "user-1" }
+        val hybridRepo = HybridSpotRepository(localRepo, TestSyncManager(emptyList()))
+
+        val success = assertIs<SpotMutationResult.Success>(
+            hybridRepo.addNoteToSpot(uuid = "local-spot", noteText = "Painted during 2025 festival", timestamp = 3000L)
+        )
+        assertNotNull(success.noteId)
+        assertEquals(1, hybridRepo.getSpotByUuid("local-spot")?.notes?.size)
+        assertEquals("Painted during 2025 festival", hybridRepo.getSpotByUuid("local-spot")?.notes?.first()?.noteText)
+
+        assertEquals(SpotMutationResult.NotOwner, hybridRepo.addNoteToSpot(uuid = "other-spot", noteText = "Nope", timestamp = 3000L))
+        assertIs<SpotMutationResult.ValidationError>(hybridRepo.addNoteToSpot(uuid = "local-spot", noteText = "   ", timestamp = 3000L))
     }
 }
