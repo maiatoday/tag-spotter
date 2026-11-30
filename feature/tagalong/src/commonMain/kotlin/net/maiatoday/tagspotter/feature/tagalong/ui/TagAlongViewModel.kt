@@ -42,6 +42,7 @@ import net.maiatoday.tagspotter.core.database.epochMillis
 import net.maiatoday.tagspotter.core.location.LocationProvider
 import net.maiatoday.tagspotter.core.model.Spot
 import net.maiatoday.tagspotter.core.model.SpotDetails
+import net.maiatoday.tagspotter.core.model.SpotOrigin
 import net.maiatoday.tagspotter.core.model.generateUuid
 import net.maiatoday.tagspotter.core.photo.PhotoProcessor
 import net.maiatoday.tagspotter.core.sync.HybridSpotRepository
@@ -1177,6 +1178,8 @@ class TagAlongViewModel(
     }
 
     private fun handleFilterByStyle(style: String, action: A2UIAction.ClientEvent) {
+        val targetSessionId = _uiState.value.sessionId
+        val richUiEnabled = _uiState.value.isRichUiEnabled
         viewModelScope.launch {
             val allSpots = hybridSpotRepository?.let { repo ->
                 runCatching { repo.getAllSpots() }.getOrDefault(emptyList())
@@ -1189,39 +1192,52 @@ class TagAlongViewModel(
 
             if (matching.isNotEmpty()) {
                 val topMatches = matching.take(MAX_STYLE_FILTER_RESULTS)
-                val introText = if (matching.size > topMatches.size) {
-                    "Showing ${topMatches.size} of ${matching.size} cataloged spots tagged **$style**:"
-                } else {
-                    "Found ${matching.size} cataloged spot(s) matching **$style**:"
+                val matchTitles = topMatches.joinToString(", ") { detail ->
+                    detail.spot.description.lines().firstOrNull()?.trim()?.take(40)
+                        ?.ifBlank { "Untitled Mural" } ?: "Untitled Mural"
                 }
+                val introText = if (matching.size > topMatches.size) {
+                    "Showing ${topMatches.size} of ${matching.size} cataloged spots tagged **$style**: $matchTitles"
+                } else {
+                    "Found ${matching.size} cataloged spot(s) matching **$style**: $matchTitles"
+                }
+                val now = epochMillis()
+                val isStillActiveSession = _uiState.value.sessionId == targetSessionId
 
-                if (_uiState.value.isRichUiEnabled) {
-                    val now = epochMillis()
+                if (richUiEnabled) {
                     val surfaceId = "style-filter-$now"
                     val payload = buildStyleFilterA2uiPayload(surfaceId, topMatches)
-                    val surfaceIds = if (engine != null) {
-                        runCatching { engine!!.processProtocolMessage(payload) }.getOrDefault(emptyList())
-                    } else emptyList()
-                    syncMapWithA2UI(payload)
-
-                    val agentMsg = TagAlongMessage(
-                        id = "msg-style-$now",
-                        sender = TagAlongSender.AGENT,
-                        text = introText,
-                        a2uiPayload = payload,
-                        surfaceIds = surfaceIds,
-                        timestamp = now
-                    )
-                    _uiState.update { it.copy(messages = it.messages + agentMsg) }
                     chatRepository.insertMessage(
                         ChatMessage(
-                            sessionId = _uiState.value.sessionId,
+                            sessionId = targetSessionId,
                             sender = "agent",
                             text = introText,
                             a2uiPayloadJson = payload,
                             timestamp = now
                         )
                     )
+                    invalidateAdkSession(targetSessionId)
+
+                    if (isStillActiveSession) {
+                        val surfaceIds = if (engine != null) {
+                            runCatching { engine!!.processProtocolMessage(payload) }.getOrDefault(emptyList())
+                        } else emptyList()
+                        syncMapWithA2UI(payload)
+
+                        val agentMsg = TagAlongMessage(
+                            id = "msg-style-$now",
+                            sender = TagAlongSender.AGENT,
+                            text = introText,
+                            a2uiPayload = payload,
+                            surfaceIds = surfaceIds,
+                            timestamp = now
+                        )
+                        _uiState.update { state ->
+                            if (state.sessionId == targetSessionId) {
+                                state.copy(messages = state.messages + agentMsg)
+                            } else state
+                        }
+                    }
                 } else {
                     val lines = topMatches.joinToString("\n") { detail ->
                         val title = detail.spot.description.lines().firstOrNull()?.trim()?.take(40)
@@ -1229,19 +1245,89 @@ class TagAlongViewModel(
                         val artist = detail.spot.artists.firstOrNull()?.ifBlank { "Unknown Artist" } ?: "Unknown Artist"
                         "- **$title** by $artist"
                     }
-                    appendLocalAgentFeedback("$introText\n$lines")
+                    val plainHeader = if (matching.size > topMatches.size) {
+                        "Showing ${topMatches.size} of ${matching.size} cataloged spots tagged **$style**:"
+                    } else {
+                        "Found ${matching.size} cataloged spot(s) matching **$style**:"
+                    }
+                    val feedbackText = "$plainHeader\n$lines"
+                    chatRepository.insertMessage(
+                        ChatMessage(
+                            sessionId = targetSessionId,
+                            sender = "agent",
+                            text = feedbackText,
+                            timestamp = now
+                        )
+                    )
+                    invalidateAdkSession(targetSessionId)
+
+                    if (isStillActiveSession) {
+                        val agentMsg = TagAlongMessage(
+                            id = "msg-style-$now",
+                            sender = TagAlongSender.AGENT,
+                            text = feedbackText,
+                            timestamp = now
+                        )
+                        _uiState.update { state ->
+                            if (state.sessionId == targetSessionId) {
+                                state.copy(messages = state.messages + agentMsg)
+                            } else state
+                        }
+                    }
                 }
                 return@launch
             }
 
             if (resolveRunner() != null) {
-                forwardClientEventToRunner(
-                    eventName = action.name,
-                    surfaceId = action.surfaceId,
-                    context = action.context
-                )
+                if (_uiState.value.sessionId == targetSessionId) {
+                    forwardClientEventToRunner(
+                        eventName = action.name,
+                        surfaceId = action.surfaceId,
+                        context = action.context
+                    )
+                }
             } else {
-                appendLocalAgentFeedback("No cataloged spots found matching style '$style' yet.")
+                val emptyText = "No cataloged spots found matching style '$style' yet."
+                val now = epochMillis()
+                chatRepository.insertMessage(
+                    ChatMessage(
+                        sessionId = targetSessionId,
+                        sender = "agent",
+                        text = emptyText,
+                        timestamp = now
+                    )
+                )
+                if (_uiState.value.sessionId == targetSessionId) {
+                    val agentMsg = TagAlongMessage(
+                        id = "msg-$now",
+                        sender = TagAlongSender.AGENT,
+                        text = emptyText,
+                        timestamp = now
+                    )
+                    _uiState.update { state ->
+                        if (state.sessionId == targetSessionId) {
+                            state.copy(messages = state.messages + agentMsg)
+                        } else state
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun invalidateAdkSession(sessionId: String) {
+        val runnersToClean = buildSet {
+            usedRunnersBySession.remove(sessionId)?.let { addAll(it) }
+            resolveRunner()?.let { add(it) }
+        }
+        runnersToClean.forEach { activeRunner ->
+            runCatching {
+                activeRunner.sessionService.deleteSession(
+                    SessionKey(
+                        appName = activeRunner.appName,
+                        userId = ADK_USER_ID,
+                        id = sessionId
+                    )
+                )
             }
         }
     }
@@ -1256,6 +1342,7 @@ class TagAlongViewModel(
             val imageUrl = primaryImage?.let { img ->
                 img.displayThumbnailPath.ifBlank { img.displayImagePath }
             } ?: ""
+            val isSavedLocally = detail.spot.id > 0L && detail.spot.effectiveOrigin != SpotOrigin.PUBLIC_CACHE
 
             JsonObject(
                 mapOf(
@@ -1271,7 +1358,7 @@ class TagAlongViewModel(
                             "latitude" to JsonPrimitive(detail.spot.latitude),
                             "longitude" to JsonPrimitive(detail.spot.longitude),
                             "isStarred" to JsonPrimitive(detail.spot.isStarred),
-                            "isSaved" to JsonPrimitive(true)
+                            "isSaved" to JsonPrimitive(isSavedLocally)
                         )
                     )
                 )
