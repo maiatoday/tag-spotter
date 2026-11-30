@@ -44,12 +44,14 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -71,6 +73,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -105,6 +108,7 @@ import org.koin.compose.viewmodel.koinViewModel
 import net.maiatoday.tagspotter.core.a2ui.A2UIAction
 import net.maiatoday.tagspotter.core.a2ui.A2UIRendererEngine
 import net.maiatoday.tagspotter.core.a2ui.engine.KmpA2UIEngine
+import net.maiatoday.tagspotter.core.agent.ChatTitleFormatter
 import net.maiatoday.tagspotter.core.database.ChatSession
 import net.maiatoday.tagspotter.core.database.epochMillis
 import net.maiatoday.tagspotter.core.ui.MapFocusTarget
@@ -559,6 +563,9 @@ fun TagAlongScreen(
             },
             onDeleteSession = { sessionId ->
                 activeViewModel.deleteSession(sessionId, activeEngine)
+            },
+            onRenameSession = { sessionId, newTitle ->
+                activeViewModel.renameSession(sessionId, newTitle)
             },
             onNewChat = {
                 menuState.startNewChat()
@@ -1307,8 +1314,11 @@ fun HistoryBottomSheet(
     onSwitchSession: (String) -> Unit,
     onDeleteSession: (String) -> Unit,
     onNewChat: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onRenameSession: ((String, String) -> Unit)? = null
 ) {
+    var renamingSession by remember { mutableStateOf<ChatSession?>(null) }
+
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         containerColor = MaterialTheme.colorScheme.surface,
@@ -1409,12 +1419,14 @@ fun HistoryBottomSheet(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(
-                                            text = session.title.ifBlank { "Street Art Exploration" },
+                                            text = session.title.ifBlank { ChatTitleFormatter.DEFAULT_CHAT_TITLE },
                                             style = MaterialTheme.typography.bodyMedium.copy(
                                                 fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium
                                             ),
                                             color = if (isActive) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
                                         )
                                         if (isActive) {
                                             Spacer(modifier = Modifier.width(8.dp))
@@ -1443,16 +1455,35 @@ fun HistoryBottomSheet(
                                     )
                                 }
 
-                                IconButton(
-                                    onClick = { onDeleteSession(session.sessionId) },
-                                    modifier = Modifier.size(32.dp)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Delete,
-                                        contentDescription = "Delete Session",
-                                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
-                                        modifier = Modifier.size(18.dp)
-                                    )
+                                    if (onRenameSession != null) {
+                                        IconButton(
+                                            onClick = { renamingSession = session },
+                                            modifier = Modifier.size(32.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Edit,
+                                                contentDescription = "Rename Session",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+
+                                    IconButton(
+                                        onClick = { onDeleteSession(session.sessionId) },
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Delete,
+                                            contentDescription = "Delete Session",
+                                            tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1461,6 +1492,66 @@ fun HistoryBottomSheet(
             }
         }
     }
+
+    val targetSession = renamingSession
+    if (targetSession != null && onRenameSession != null) {
+        RenameSessionDialog(
+            currentTitle = targetSession.title.ifBlank { ChatTitleFormatter.DEFAULT_CHAT_TITLE },
+            onDismiss = { renamingSession = null },
+            onConfirm = { updatedTitle ->
+                onRenameSession(targetSession.sessionId, updatedTitle)
+                renamingSession = null
+            }
+        )
+    }
+}
+
+@Composable
+private fun RenameSessionDialog(
+    currentTitle: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    var draftTitle by remember(currentTitle) { mutableStateOf(currentTitle) }
+    val trimmed = draftTitle.trim()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "Rename Chat",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+            )
+        },
+        text = {
+            OutlinedTextField(
+                value = draftTitle,
+                onValueChange = { if (it.length <= ChatTitleFormatter.MAX_TITLE_LENGTH) draftTitle = it },
+                singleLine = true,
+                label = { Text("Chat name") },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        if (trimmed.isNotBlank()) onConfirm(trimmed)
+                    }
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(trimmed) },
+                enabled = trimmed.isNotBlank()
+            ) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
 }
 
 fun formatSessionTime(timestamp: Long, now: Long = epochMillis()): String {

@@ -8,6 +8,8 @@ import com.google.adk.kt.sessions.SessionKey
 import com.google.adk.kt.types.Blob
 import com.google.adk.kt.types.Content
 import com.google.adk.kt.types.Part
+import net.maiatoday.tagspotter.core.agent.ChatTitleFormatter
+import net.maiatoday.tagspotter.core.agent.ChatTitleGenerator
 import net.maiatoday.tagspotter.core.agent.TagAlongAgentFactory
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -104,7 +106,8 @@ class TagAlongViewModel(
     private val hybridSpotRepository: HybridSpotRepository? = null,
     private val photoProcessor: PhotoProcessor? = null,
     private val initialSessionId: String = "session-default",
-    private val runnerProvider: TagAlongRunnerProvider? = null
+    private val runnerProvider: TagAlongRunnerProvider? = null,
+    private val chatTitleGenerator: ChatTitleGenerator? = null
 ) : ViewModel() {
 
     private fun resolveRunner(richUiEnabled: Boolean = _uiState.value.isRichUiEnabled): Runner? =
@@ -133,6 +136,8 @@ class TagAlongViewModel(
     private var renderLoopJob: Job? = null
     private var outboundEventsJob: Job? = null
     private var nextFocusRequestId: Long = 1L
+    private val manuallyRenamedSessionIds = mutableSetOf<String>()
+    private val titleGenerationJobs = mutableMapOf<String, Job>()
 
     val activeSessionId: String
         get() = _uiState.value.sessionId
@@ -211,7 +216,7 @@ class TagAlongViewModel(
             chatRepository.createOrUpdateSession(
                 ChatSession(
                     sessionId = newSessionId,
-                    title = "Street Art Exploration",
+                    title = ChatTitleFormatter.DEFAULT_CHAT_TITLE,
                     createdAt = now,
                     lastActiveAt = now
                 )
@@ -274,8 +279,77 @@ class TagAlongViewModel(
         }
     }
 
+    fun renameSession(sessionId: String, newTitle: String) {
+        val sanitized = ChatTitleFormatter.sanitizeTitle(newTitle) ?: return
+        manuallyRenamedSessionIds.add(sessionId)
+        titleGenerationJobs.remove(sessionId)?.cancel()
+        viewModelScope.launch {
+            val existing = chatRepository.getSessionById(sessionId) ?: return@launch
+            chatRepository.createOrUpdateSession(existing.copy(title = sanitized))
+        }
+    }
+
+    private suspend fun updateSessionActivityAndMaybeName(
+        sessionId: String,
+        typedMessage: String,
+        timestamp: Long,
+        priorMessages: List<ChatMessage>
+    ) {
+        val existing = chatRepository.getSessionById(sessionId) ?: ChatSession(
+            sessionId = sessionId,
+            title = ChatTitleFormatter.DEFAULT_CHAT_TITLE,
+            createdAt = timestamp,
+            lastActiveAt = timestamp
+        )
+        val updatedLastActiveAt = maxOf(existing.lastActiveAt, timestamp)
+
+        val hasPriorTypedUserMessage = priorMessages.any { it.sender == "user" && it.text.isNotBlank() }
+        val hasDefaultTitle = existing.title.isBlank() || existing.title == ChatTitleFormatter.DEFAULT_CHAT_TITLE
+        val shouldAutoName = typedMessage.isNotBlank() &&
+            sessionId !in manuallyRenamedSessionIds &&
+            !hasPriorTypedUserMessage &&
+            hasDefaultTitle
+
+        if (!shouldAutoName) {
+            chatRepository.createOrUpdateSession(existing.copy(lastActiveAt = updatedLastActiveAt))
+            return
+        }
+
+        val fallbackTitle = ChatTitleFormatter.fallbackTitle(typedMessage)
+        chatRepository.createOrUpdateSession(
+            existing.copy(
+                title = fallbackTitle,
+                lastActiveAt = updatedLastActiveAt
+            )
+        )
+
+        val generator = chatTitleGenerator ?: return
+        titleGenerationJobs.remove(sessionId)?.cancel()
+        titleGenerationJobs[sessionId] = viewModelScope.launch {
+            try {
+                val generated = runCatching { generator.generateTitle(typedMessage) }.getOrNull()
+                val cleaned = generated?.let { ChatTitleFormatter.sanitizeTitle(it) }
+                if (!cleaned.isNullOrBlank() && sessionId !in manuallyRenamedSessionIds) {
+                    val latest = chatRepository.getSessionById(sessionId)
+                    if (latest != null && (
+                            latest.title == fallbackTitle ||
+                                latest.title == ChatTitleFormatter.DEFAULT_CHAT_TITLE ||
+                                latest.title.isBlank()
+                            )
+                    ) {
+                        chatRepository.createOrUpdateSession(latest.copy(title = cleaned))
+                    }
+                }
+            } finally {
+                titleGenerationJobs.remove(sessionId)
+            }
+        }
+    }
+
     fun deleteSession(sessionId: String, rendererEngine: A2UIRendererEngine? = null) {
         val targetEngine = rendererEngine ?: engine
+        manuallyRenamedSessionIds.remove(sessionId)
+        titleGenerationJobs.remove(sessionId)?.cancel()
         viewModelScope.launch {
             chatRepository.deleteSession(sessionId)
             chatRepository.deleteMessagesForSession(sessionId)
@@ -379,7 +453,7 @@ class TagAlongViewModel(
             chatRepository.createOrUpdateSession(
                 ChatSession(
                     sessionId = initialSessionId,
-                    title = "Street Art Exploration",
+                    title = ChatTitleFormatter.DEFAULT_CHAT_TITLE,
                     createdAt = epochMillis(),
                     lastActiveAt = epochMillis()
                 )
@@ -525,7 +599,14 @@ class TagAlongViewModel(
                 )
             }
             viewModelScope.launch {
+                val priorMessages = chatRepository.getMessagesListForSession(currentSessionId)
                 chatRepository.insertMessage(userChatMessage)
+                updateSessionActivityAndMaybeName(
+                    sessionId = currentSessionId,
+                    typedMessage = trimmed,
+                    timestamp = userTimestamp,
+                    priorMessages = priorMessages
+                )
                 chatRepository.insertMessage(
                     ChatMessage(
                         sessionId = currentSessionId,
@@ -555,6 +636,12 @@ class TagAlongViewModel(
         viewModelScope.launch {
             val priorMessages = chatRepository.getMessagesListForSession(currentSessionId)
             chatRepository.insertMessage(userChatMessage)
+            updateSessionActivityAndMaybeName(
+                sessionId = currentSessionId,
+                typedMessage = trimmed,
+                timestamp = userTimestamp,
+                priorMessages = priorMessages
+            )
             ensureAndSeedAdkSession(activeRunner, currentSessionId, priorMessages, richUiEnabled)
 
             var accumulated = ""
