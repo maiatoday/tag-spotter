@@ -203,4 +203,35 @@ class KmpA2UIEngineTest {
         assertEquals(true, nativeMap["isSaved"])
         assertEquals(listOf("stencil", "mural"), nativeMap["tags"])
     }
+
+    @Test
+    fun testNavigationFunctionCallsNormalizeToEventsForKmpEngine() {
+        val engine = KmpA2UIEngine()
+        val payload = """
+            [
+              {"version":"v0.9","createSurface":{"surfaceId":"nav-1","catalogId":"net.maiatoday.tagspotter.hybrid"}},
+              {"version":"v0.9","updateComponents":{"surfaceId":"nav-1","components":[
+                {"id":"root","type":"Column","properties":{"children":["detail_btn","map_btn"]}},
+                {"id":"detail_btn","type":"Button","properties":{"child":"d_lbl","action":{"functionCall":{"call":"openSpotDetail","args":{"spotId":"spot-uuid-42"}}}}},
+                {"id":"d_lbl","type":"Text","properties":{"text":"Open Detail"}},
+                {"id":"map_btn","type":"Button","properties":{"child":"m_lbl","action":{"functionCall":{"call":"focusMap","args":{"latitude":52.52,"longitude":13.40,"title":"Mural"}}}}},
+                {"id":"m_lbl","type":"Text","properties":{"text":"Focus Map"}}
+              ]}}
+            ]
+        """.trimIndent()
+
+        assertEquals(listOf("nav-1"), engine.processProtocolMessage(payload))
+        val surface = engine.stateManager.getSurface("nav-1")
+        assertNotNull(surface)
+
+        val detailAction = surface.components["detail_btn"]?.widgetData?.get("action")?.jsonObject
+        val detailEvent = detailAction?.get("event")?.jsonObject
+        assertEquals("open_spot_detail", detailEvent?.get("name")?.jsonPrimitive?.contentOrNull)
+        assertEquals("spot-uuid-42", detailEvent?.get("context")?.jsonObject?.get("spotId")?.jsonPrimitive?.contentOrNull)
+
+        val mapAction = surface.components["map_btn"]?.widgetData?.get("action")?.jsonObject
+        val mapEvent = mapAction?.get("event")?.jsonObject
+        assertEquals("view_on_map", mapEvent?.get("name")?.jsonPrimitive?.contentOrNull)
+        assertEquals("Mural", mapEvent?.get("context")?.jsonObject?.get("title")?.jsonPrimitive?.contentOrNull)
+    }
 }

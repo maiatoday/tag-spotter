@@ -238,7 +238,7 @@ class KmpA2UIEngine : A2UIRendererEngine {
                     }
                 }
             }
-            componentType == "Button" && key == "action" && value is JsonObject -> {
+            key == "action" && value is JsonObject -> {
                 normalizeAction(value)
             }
             else -> value
@@ -247,21 +247,37 @@ class KmpA2UIEngine : A2UIRendererEngine {
 
     private fun normalizeAction(action: JsonObject): JsonObject {
         val fnCall = action["functionCall"] as? JsonObject ?: return action
-        val callName = fnCall["call"]?.jsonPrimitive?.contentOrNull
-        if (callName != "clientEvent") return action
-        val args = fnCall["args"] as? JsonObject ?: return action
-        val eventName = args["name"]?.jsonPrimitive?.contentOrNull ?: return action
-        return buildJsonObject {
-            put("event", buildJsonObject {
-                put("name", JsonPrimitive(eventName))
-                put("context", buildJsonObject {
-                    for ((k, v) in args) {
-                        if (k != "name") {
-                            put(k, v)
-                        }
-                    }
+        val callName = fnCall["call"]?.jsonPrimitive?.contentOrNull ?: return action
+        val args = fnCall["args"] as? JsonObject ?: JsonObject(emptyMap())
+        return when (callName) {
+            "clientEvent" -> {
+                val eventName = args["name"]?.jsonPrimitive?.contentOrNull ?: return action
+                buildJsonObject {
+                    put("event", buildJsonObject {
+                        put("name", JsonPrimitive(eventName))
+                        put("context", buildJsonObject {
+                            for ((k, v) in args) {
+                                if (k != "name") {
+                                    put(k, v)
+                                }
+                            }
+                        })
+                    })
+                }
+            }
+            "openSpotDetail", "open_spot_detail", "openDetail" -> buildJsonObject {
+                put("event", buildJsonObject {
+                    put("name", JsonPrimitive("open_spot_detail"))
+                    put("context", args)
                 })
-            })
+            }
+            "focusMap", "focus_map", "view_on_map" -> buildJsonObject {
+                put("event", buildJsonObject {
+                    put("name", JsonPrimitive("view_on_map"))
+                    put("context", args)
+                })
+            }
+            else -> action
         }
     }
 
