@@ -193,6 +193,31 @@ fun createKmpHybridCatalog(): Catalog {
                             }
                         )
                     )
+                },
+                onOpenInGoogleMaps = { routeWaypoints ->
+                    onEvent(
+                        ActionEvent(
+                            name = "open_tour_in_google_maps",
+                            surfaceId = "",
+                            sourceComponentId = componentId,
+                            timestamp = "",
+                            context = buildJsonObject {
+                                put("tourTitle", tourTitle)
+                                put(
+                                    "waypoints",
+                                    JsonArray(
+                                        routeWaypoints.map { wp ->
+                                            buildJsonObject {
+                                                put("latitude", wp.latitude)
+                                                put("longitude", wp.longitude)
+                                                put("title", wp.title)
+                                            }
+                                        }
+                                    )
+                                )
+                            }
+                        )
+                    )
                 }
             )
         }

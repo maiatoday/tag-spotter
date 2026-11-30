@@ -19,6 +19,18 @@ sealed interface A2UIAction {
         val title: String
     ) : A2UIAction
 
+    data class TourRouteWaypoint(
+        val latitude: Double,
+        val longitude: Double,
+        val title: String = ""
+    )
+
+    data class OpenTourInGoogleMaps(
+        val waypoints: List<TourRouteWaypoint> = emptyList(),
+        val tourTitle: String = "",
+        val url: String? = null
+    ) : A2UIAction
+
     data class VoteOption(
         val pollId: String,
         val optionId: String

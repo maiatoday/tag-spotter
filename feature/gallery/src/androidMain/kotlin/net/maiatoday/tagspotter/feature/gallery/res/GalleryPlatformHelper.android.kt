@@ -12,6 +12,7 @@ import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import net.maiatoday.tagspotter.core.database.PackManager
 import net.maiatoday.tagspotter.core.database.generateUuid
+import net.maiatoday.tagspotter.core.location.GoogleMapsRouteUrlBuilder
 import net.maiatoday.tagspotter.core.model.SpotDetails
 import net.maiatoday.tagspotter.feature.gallery.KmlExporter
 import java.io.File
@@ -67,23 +68,12 @@ class AndroidGalleryPlatformHelper(
     }
 
     override fun getRoute(spots: List<SpotDetails>) {
-        if (spots.isNotEmpty()) {
-            val destinationSpot = spots.last().spot
-            val waypointSpots = spots.dropLast(1)
-            val base = "https://www.google.com/maps/dir/?api=1"
-            val destParam = "&destination=${destinationSpot.latitude},${destinationSpot.longitude}"
-            val waypointsParam = if (waypointSpots.isNotEmpty()) {
-                "&waypoints=" + waypointSpots.joinToString("|") { "${it.spot.latitude},${it.spot.longitude}" }
-            } else {
-                ""
-            }
-            val url = base + destParam + waypointsParam
-            val intent = Intent(Intent.ACTION_VIEW, url.toUri())
-            try {
-                context.startActivity(intent)
-            } catch (e: Exception) {
-                showToast("No app available to open route.")
-            }
+        val url = GoogleMapsRouteUrlBuilder.buildWalkingRouteUrlFromSpots(spots) ?: return
+        val intent = Intent(Intent.ACTION_VIEW, url.toUri())
+        try {
+            context.startActivity(intent)
+        } catch (e: Exception) {
+            showToast("No app available to open route.")
         }
     }
 

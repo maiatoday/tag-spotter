@@ -60,12 +60,16 @@ class JetpackA2UIEngine(
     private val onOpenSpotDetailCallback: (String) -> Unit = { spotId ->
         emitAction(A2UIAction.OpenSpotDetail(spotId))
     }
+    private val onOpenGoogleMapsRouteCallback: (String?, String?) -> Unit = { url, tourTitle ->
+        emitAction(A2UIAction.OpenTourInGoogleMaps(tourTitle = tourTitle ?: "", url = url))
+    }
 
     val catalog: A2uiCatalog = catalog ?: createJetpackHybridCatalog(
         context = context,
         catalogId = JETPACK_HYBRID_CATALOG_ID,
         onFocusMap = onFocusMapCallback,
-        onOpenSpotDetail = onOpenSpotDetailCallback
+        onOpenSpotDetail = onOpenSpotDetailCallback,
+        onOpenGoogleMapsRoute = onOpenGoogleMapsRouteCallback
     )
 
     val processor: androidx.a2ui.model.processor.A2uiMessageProcessor =
@@ -76,7 +80,8 @@ class JetpackA2UIEngine(
                     context = context,
                     catalogId = JETPACK_HYBRID_CATALOG_URI,
                     onFocusMap = onFocusMapCallback,
-                    onOpenSpotDetail = onOpenSpotDetailCallback
+                    onOpenSpotDetail = onOpenSpotDetailCallback,
+                    onOpenGoogleMapsRoute = onOpenGoogleMapsRouteCallback
                 )
             )
         )
@@ -372,6 +377,26 @@ class JetpackA2UIEngine(
                             val lon = (msg.context["longitude"] as? Number)?.toDouble() ?: 0.0
                             val title = msg.context["title"]?.toString() ?: ""
                             A2UIAction.NavigateToStop(stopIndex, lat, lon, title)
+                        }
+                        "open_tour_in_google_maps", "openGoogleMapsRoute" -> {
+                            val tourTitle = msg.context["tourTitle"]?.toString() ?: ""
+                            val url = (msg.context["url"] ?: msg.context["googleMapsUrl"])?.toString()
+                            val rawWaypoints = msg.context["waypoints"] as? List<*>
+                            val waypoints = rawWaypoints?.mapNotNull { item ->
+                                val map = item as? Map<*, *> ?: return@mapNotNull null
+                                val lat = (map["latitude"] as? Number)?.toDouble()
+                                    ?: (map["lat"] as? Number)?.toDouble() ?: return@mapNotNull null
+                                val lon = (map["longitude"] as? Number)?.toDouble()
+                                    ?: (map["lng"] as? Number)?.toDouble()
+                                    ?: (map["lon"] as? Number)?.toDouble() ?: return@mapNotNull null
+                                val wpTitle = map["title"]?.toString() ?: ""
+                                A2UIAction.TourRouteWaypoint(lat, lon, wpTitle)
+                            } ?: emptyList()
+                            A2UIAction.OpenTourInGoogleMaps(
+                                waypoints = waypoints,
+                                tourTitle = tourTitle,
+                                url = url
+                            )
                         }
                         "vote_option" -> {
                             val pollId = msg.context["pollId"]?.toString() ?: ""

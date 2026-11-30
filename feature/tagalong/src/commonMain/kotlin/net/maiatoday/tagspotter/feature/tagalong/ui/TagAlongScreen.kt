@@ -92,6 +92,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -479,11 +480,13 @@ fun TagAlongScreen(
     onPickPhoto: ((onPicked: (String) -> Unit) -> Unit)? = null,
     onOpenSpotDetail: ((Long) -> Unit)? = null,
     onViewOnMainMap: ((MapFocusTarget) -> Unit)? = null,
+    onOpenExternalUrl: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val activeViewModel = menuState.viewModel
     val activeEngine = menuState.activeEngine
     val effectiveShowDebugControls = showDebugControls && menuState.showDebugControls
+    val uriHandler = LocalUriHandler.current
 
     LaunchedEffect(activeEngine) {
         activeViewModel.attachEngine(activeEngine)
@@ -493,6 +496,7 @@ fun TagAlongScreen(
     val currentIsWideLayout by rememberUpdatedState(isWideLayout)
     val currentOnOpenSpotDetail by rememberUpdatedState(onOpenSpotDetail)
     val currentOnViewOnMainMap by rememberUpdatedState(onViewOnMainMap)
+    val currentOnOpenExternalUrl by rememberUpdatedState(onOpenExternalUrl)
 
     LaunchedEffect(activeViewModel) {
         activeViewModel.navigationEvents.collect { event ->
@@ -503,6 +507,14 @@ fun TagAlongScreen(
                 is TagAlongNavEvent.ViewOnMainMap -> {
                     if (!currentIsWideLayout) {
                         currentOnViewOnMainMap?.invoke(event.target)
+                    }
+                }
+                is TagAlongNavEvent.OpenExternalUrl -> {
+                    val customHandler = currentOnOpenExternalUrl
+                    if (customHandler != null) {
+                        customHandler(event.url)
+                    } else {
+                        runCatching { uriHandler.openUri(event.url) }
                     }
                 }
             }
@@ -1077,17 +1089,19 @@ private fun ChatMessageItem(
     val isUser = message.sender == TagAlongSender.USER
     val codeBg = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f)
     val codeFg = MaterialTheme.colorScheme.tertiaryContainer
+    val linkFg = MaterialTheme.colorScheme.tertiaryContainer
 
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = if (isUser) Alignment.End else Alignment.Start
     ) {
         if (!message.text.isNullOrBlank()) {
-            val formattedText = remember(message.text, codeBg, codeFg) {
+            val formattedText = remember(message.text, codeBg, codeFg, linkFg) {
                 parseInlineMarkdown(
                     text = message.text,
                     codeBackground = codeBg,
-                    codeColor = codeFg
+                    codeColor = codeFg,
+                    linkColor = linkFg
                 )
             }
             Card(

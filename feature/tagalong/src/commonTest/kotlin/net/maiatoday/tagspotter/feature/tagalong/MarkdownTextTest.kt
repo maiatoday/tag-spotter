@@ -97,4 +97,15 @@ class MarkdownTextTest {
         assertEquals(math, mathResult.text)
         assertTrue(mathResult.spanStyles.isEmpty())
     }
+
+    @Test
+    fun parsesInlineMarkdownLinks() {
+        val url = "https://www.google.com/maps/dir/?api=1&destination=52.52,13.40&travelmode=walking"
+        val result = parseInlineMarkdown("Start walking: [Open Walking Tour in Google Maps]($url)")
+        assertEquals("Start walking: Open Walking Tour in Google Maps", result.text)
+        val links = result.getLinkAnnotations(0, result.length)
+        assertEquals(1, links.size)
+        val link = links.single().item as androidx.compose.ui.text.LinkAnnotation.Url
+        assertEquals(url, link.url)
+    }
 }

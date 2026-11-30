@@ -2,15 +2,18 @@ package net.maiatoday.tagspotter.feature.tagalong.ui
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 
 /**
- * Parses lightweight inline Markdown (`**bold**`, `*italic*`, `` `code` ``, and leading
- * `- ` / `* ` bullet lines) into a Compose [AnnotatedString].
+ * Parses lightweight inline Markdown (`**bold**`, `*italic*`, `` `code` ``, `[label](https://...)`,
+ * and leading `- ` / `* ` bullet lines) into a Compose [AnnotatedString].
  *
  * Unclosed delimiters are preserved literally so partial streaming chunks never drop text
  * or throw exceptions.
@@ -18,7 +21,8 @@ import androidx.compose.ui.text.font.FontWeight
 fun parseInlineMarkdown(
     text: String,
     codeBackground: Color = Color.Unspecified,
-    codeColor: Color = Color.Unspecified
+    codeColor: Color = Color.Unspecified,
+    linkColor: Color = Color.Unspecified
 ): AnnotatedString {
     if (text.isEmpty()) return AnnotatedString("")
 
@@ -29,6 +33,13 @@ fun parseInlineMarkdown(
     )
     val boldStyle = SpanStyle(fontWeight = FontWeight.Bold)
     val italicStyle = SpanStyle(fontStyle = FontStyle.Italic)
+    val linkStyle = TextLinkStyles(
+        style = SpanStyle(
+            color = linkColor,
+            fontWeight = FontWeight.SemiBold,
+            textDecoration = TextDecoration.Underline
+        )
+    )
 
     return buildAnnotatedString {
         val lines = text.split('\n')
@@ -44,7 +55,8 @@ fun parseInlineMarkdown(
                     text = bulletContent.second,
                     codeStyle = codeStyle,
                     boldStyle = boldStyle,
-                    italicStyle = italicStyle
+                    italicStyle = italicStyle,
+                    linkStyle = linkStyle
                 )
             } else {
                 appendInlineMarkdown(
@@ -52,7 +64,8 @@ fun parseInlineMarkdown(
                     text = rawLine,
                     codeStyle = codeStyle,
                     boldStyle = boldStyle,
-                    italicStyle = italicStyle
+                    italicStyle = italicStyle,
+                    linkStyle = linkStyle
                 )
             }
         }
@@ -77,11 +90,32 @@ private fun appendInlineMarkdown(
     text: String,
     codeStyle: SpanStyle,
     boldStyle: SpanStyle,
-    italicStyle: SpanStyle
+    italicStyle: SpanStyle,
+    linkStyle: TextLinkStyles
 ) {
     var i = 0
     while (i < text.length) {
         when {
+            text[i] == '[' -> {
+                val closeBracket = text.indexOf(']', startIndex = i + 1)
+                if (closeBracket > i + 1 && closeBracket + 1 < text.length && text[closeBracket + 1] == '(') {
+                    val closeParen = text.indexOf(')', startIndex = closeBracket + 2)
+                    if (closeParen > closeBracket + 2) {
+                        val label = text.substring(i + 1, closeBracket)
+                        val url = text.substring(closeBracket + 2, closeParen).trim()
+                        if (url.startsWith("https://") || url.startsWith("http://")) {
+                            builder.pushLink(LinkAnnotation.Url(url = url, styles = linkStyle))
+                            builder.append(label)
+                            builder.pop()
+                            i = closeParen + 1
+                            continue
+                        }
+                    }
+                }
+                builder.append('[')
+                i++
+            }
+
             text[i] == '`' -> {
                 val close = text.indexOf('`', startIndex = i + 1)
                 if (close > i + 1) {
@@ -104,7 +138,8 @@ private fun appendInlineMarkdown(
                         text = text.substring(i + 2, close),
                         codeStyle = codeStyle,
                         boldStyle = boldStyle,
-                        italicStyle = italicStyle
+                        italicStyle = italicStyle,
+                        linkStyle = linkStyle
                     )
                     builder.pop()
                     i = close + 2
@@ -123,7 +158,8 @@ private fun appendInlineMarkdown(
                         text = text.substring(i + 1, close),
                         codeStyle = codeStyle,
                         boldStyle = boldStyle,
-                        italicStyle = italicStyle
+                        italicStyle = italicStyle,
+                        linkStyle = linkStyle
                     )
                     builder.pop()
                     i = close + 1
