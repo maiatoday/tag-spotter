@@ -7,14 +7,18 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import net.maiatoday.tagspotter.core.database.SpotRepository
 import net.maiatoday.tagspotter.core.model.SpotDetails
 import net.maiatoday.tagspotter.core.model.SpotImage
 import net.maiatoday.tagspotter.core.model.SpotOrigin
+import net.maiatoday.tagspotter.core.settings.SettingsRepository
 import kotlin.time.Duration.Companion.milliseconds
 
 class NonWebSyncManager(
-    private val repository: SpotRepository
+    private val repository: SpotRepository,
+    private val settingsRepository: SettingsRepository? = null
 ) : SyncManager {
 
     private val _isSyncing = MutableStateFlow(false)
@@ -73,6 +77,9 @@ class NonWebSyncManager(
             }
 
             val spotsCollection = currentFirestore.collection("spots")
+
+            // 0. Sync user profile settings (photographerName, homeCity)
+            syncUserProfile(userId)
 
             // 1. Push stage: find all unsynced OWN local spots (IMPORTED & PUBLIC_CACHE excluded by DAO)
             val unsyncedSpots = repository.getUnsyncedSpots()
@@ -611,5 +618,49 @@ class NonWebSyncManager(
             }.awaitAll()
         }
         return cloudDetail.copy(images = updatedImages)
+    }
+
+    override suspend fun fetchUserProfile(userId: String): UserProfileSettings? {
+        val currentFirestore = firestore ?: return null
+        return try {
+            val snapshot = currentFirestore.collection("users")
+                .document(userId)
+                .collection("profile")
+                .document("settings")
+                .get()
+            if (!snapshot.exists) return null
+            snapshot.data(UserProfileSettings.serializer())
+        } catch (e: Exception) {
+            platformLogError(TAG, "Error fetching user profile for $userId", e)
+            null
+        }
+    }
+
+    override suspend fun saveUserProfile(userId: String, profile: UserProfileSettings) {
+        val currentFirestore = firestore ?: return
+        val fields = profile.nonBlankFieldsMap()
+        if (fields.isEmpty()) return
+        try {
+            currentFirestore.collection("users")
+                .document(userId)
+                .collection("profile")
+                .document("settings")
+                .set(MapSerializer(String.serializer(), String.serializer()), fields, merge = true)
+        } catch (e: Exception) {
+            platformLogError(TAG, "Error saving user profile for $userId", e)
+        }
+    }
+
+    override suspend fun syncUserProfile(userId: String) {
+        try {
+            syncUserProfileWithSettings(
+                userId = userId,
+                settingsRepository = settingsRepository,
+                fetchRemote = ::fetchUserProfile,
+                saveRemote = ::saveUserProfile
+            )
+        } catch (e: Exception) {
+            platformLogError(TAG, "Error syncing user profile for $userId", e)
+        }
     }
 }

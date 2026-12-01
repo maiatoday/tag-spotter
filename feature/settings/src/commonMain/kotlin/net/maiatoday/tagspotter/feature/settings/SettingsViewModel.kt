@@ -13,6 +13,7 @@ import net.maiatoday.tagspotter.core.database.SpotRepository
 import net.maiatoday.tagspotter.core.sync.AuthService
 import net.maiatoday.tagspotter.core.sync.SyncManager
 import net.maiatoday.tagspotter.core.sync.FirebaseUserWrapper
+import net.maiatoday.tagspotter.core.sync.UserProfileSettings
 
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -189,13 +190,45 @@ class SettingsViewModel(
 
     fun updatePhotographerName(name: String) {
         viewModelScope.launch {
-            settingsRepository.updatePhotographerName(name)
+            val trimmed = name.trim()
+            if (trimmed.isEmpty()) return@launch
+            settingsRepository.updatePhotographerName(trimmed)
+            authService.currentUserFlow.first()?.uid?.let { uid ->
+                syncManager.saveUserProfile(uid, UserProfileSettings(photographerName = trimmed))
+            }
         }
     }
 
     fun updateHomeCity(city: String) {
         viewModelScope.launch {
-            settingsRepository.updateHomeCity(city)
+            val trimmed = city.trim()
+            if (trimmed.isEmpty()) return@launch
+            settingsRepository.updateHomeCity(trimmed)
+            authService.currentUserFlow.first()?.uid?.let { uid ->
+                syncManager.saveUserProfile(uid, UserProfileSettings(homeCity = trimmed))
+            }
+        }
+    }
+
+    fun saveProfileSettings(photographerName: String, homeCity: String) {
+        viewModelScope.launch {
+            val trimmedName = photographerName.trim()
+            val trimmedCity = homeCity.trim()
+            if (trimmedName.isNotEmpty()) {
+                settingsRepository.updatePhotographerName(trimmedName)
+            }
+            if (trimmedCity.isNotEmpty()) {
+                settingsRepository.updateHomeCity(trimmedCity)
+            }
+            val profile = UserProfileSettings(
+                photographerName = trimmedName,
+                homeCity = trimmedCity
+            )
+            if (!profile.isEmpty()) {
+                authService.currentUserFlow.first()?.uid?.let { uid ->
+                    syncManager.saveUserProfile(uid, profile)
+                }
+            }
         }
     }
 

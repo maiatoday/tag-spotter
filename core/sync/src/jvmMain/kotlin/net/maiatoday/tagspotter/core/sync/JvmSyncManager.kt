@@ -18,6 +18,7 @@ import kotlinx.serialization.json.*
 import net.maiatoday.tagspotter.core.database.SpotRepository
 import net.maiatoday.tagspotter.core.model.SpotDetails
 import net.maiatoday.tagspotter.core.model.SpotOrigin
+import net.maiatoday.tagspotter.core.settings.SettingsRepository
 import kotlin.time.Duration.Companion.milliseconds
 
 fun JsonElement.toFirestoreValue(): JsonObject {
@@ -104,7 +105,8 @@ class JvmSyncManager(
     private val client: JvmFirebaseClient,
     private val firestoreOrigin: String = "https://firestore.googleapis.com",
     private val storageOrigin: String = "https://firebasestorage.googleapis.com",
-    private val thumbnailCacheRoot: java.io.File = java.io.File(System.getProperty("user.home"), "Pictures/TagSpotter/thumbnails")
+    private val thumbnailCacheRoot: java.io.File = java.io.File(System.getProperty("user.home"), "Pictures/TagSpotter/thumbnails"),
+    private val settingsRepository: SettingsRepository? = null
 ) : SyncManager {
 
     private val _isSyncing = MutableStateFlow(false)
@@ -120,9 +122,14 @@ class JvmSyncManager(
 
     private var realtimeJob: Job? = null
     private var activeUserId: String? = null
+    private var profileSyncedUserId: String? = null
     private val coroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 
     override suspend fun syncNow() {
+        syncNowInternal(includeProfile = true)
+    }
+
+    private suspend fun syncNowInternal(includeProfile: Boolean) {
         val userId = activeUserId ?: run {
             syncPublicSpots()
             return
@@ -132,6 +139,10 @@ class JvmSyncManager(
         var runError: String? = null
 
         try {
+            if (includeProfile) {
+                syncUserProfile(userId)
+            }
+
             // 1. Push stage: find all unsynced OWN local spots
             val unsyncedSpots = repository.getUnsyncedSpots()
 
@@ -283,9 +294,13 @@ class JvmSyncManager(
         activeUserId = userId
         realtimeJob?.cancel()
         realtimeJob = coroutineScope.launch {
+            if (profileSyncedUserId != userId) {
+                profileSyncedUserId = userId
+                syncUserProfile(userId)
+            }
             while (isActive) {
                 try {
-                    syncNow()
+                    syncNowInternal(includeProfile = false)
                 } catch (e: Exception) {
                     println("Realtime polling sync error: ${e.message}")
                 }
@@ -298,6 +313,7 @@ class JvmSyncManager(
         realtimeJob?.cancel()
         realtimeJob = null
         activeUserId = null
+        profileSyncedUserId = null
     }
 
     override suspend fun forceBackupAllImages(): BackupResult {
@@ -837,6 +853,63 @@ class JvmSyncManager(
         } catch (e: Exception) {
             println("Error running Firestore query ($fieldPath): ${e.message}")
             null
+        }
+    }
+
+    override suspend fun fetchUserProfile(userId: String): UserProfileSettings? {
+        return try {
+            val docUrl = "$firestoreOrigin/v1/projects/${JvmFirebaseConfig.projectId}/databases/(default)/documents/users/$userId/profile/settings"
+            val response = client.authenticatedClient.get(docUrl)
+            if (response.status.value == 404) return null
+            if (response.status.value !in 200..299) {
+                println("Failed to fetch user profile for $userId: ${response.status.value}")
+                return null
+            }
+            val body = client.jsonConfig.parseToJsonElement(response.bodyAsText()).jsonObject
+            val fields = body["fields"]?.jsonObject ?: return null
+            val standardFields = fields.mapValues { it.value.jsonObject.fromFirestoreValue() }
+            client.jsonConfig.decodeFromJsonElement(UserProfileSettings.serializer(), JsonObject(standardFields))
+        } catch (e: Exception) {
+            println("Error fetching user profile for $userId: ${e.message}")
+            null
+        }
+    }
+
+    override suspend fun saveUserProfile(userId: String, profile: UserProfileSettings) {
+        val fields = profile.nonBlankFieldsMap()
+        if (fields.isEmpty()) return
+        try {
+            val maskQuery = fields.keys.joinToString("&") { "updateMask.fieldPaths=$it" }
+            val docUrl = "$firestoreOrigin/v1/projects/${JvmFirebaseConfig.projectId}/databases/(default)/documents/users/$userId/profile/settings?$maskQuery"
+            val firestoreFields = buildJsonObject {
+                fields.forEach { (key, value) ->
+                    put(key, buildJsonObject { put("stringValue", value) })
+                }
+            }
+            val response = client.authenticatedClient.patch(docUrl) {
+                contentType(ContentType.Application.Json)
+                setBody(buildJsonObject {
+                    put("fields", firestoreFields)
+                })
+            }
+            if (response.status.value !in 200..299) {
+                println("Failed to save user profile for $userId: ${response.status.value} ${response.bodyAsText()}")
+            }
+        } catch (e: Exception) {
+            println("Error saving user profile for $userId: ${e.message}")
+        }
+    }
+
+    override suspend fun syncUserProfile(userId: String) {
+        try {
+            syncUserProfileWithSettings(
+                userId = userId,
+                settingsRepository = settingsRepository,
+                fetchRemote = ::fetchUserProfile,
+                saveRemote = ::saveUserProfile
+            )
+        } catch (e: Exception) {
+            println("Error syncing user profile for $userId: ${e.message}")
         }
     }
 }

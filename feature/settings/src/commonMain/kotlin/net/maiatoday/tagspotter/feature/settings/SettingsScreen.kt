@@ -926,18 +926,19 @@ fun SettingsScreen(
 
                         Button(
                             onClick = {
-                                viewModel.updatePhotographerName(photographerNameInput.trim())
+                                val trimmedName = photographerNameInput.trim()
                                 if (homeCityInput == "Custom") {
                                     val lat = customLatInput.trim().toDoubleOrNull()
                                     val lng = customLngInput.trim().toDoubleOrNull()
                                     if (lat != null && lng != null) {
-                                        viewModel.updateHomeCity("Custom: $lat, $lng")
+                                        viewModel.saveProfileSettings(trimmedName, "Custom: $lat, $lng")
                                         toastLauncher.showToast(strings.settingsSaved)
                                     } else {
+                                        viewModel.updatePhotographerName(trimmedName)
                                         toastLauncher.showToast(strings.invalidCoordinates)
                                     }
                                 } else {
-                                    viewModel.updateHomeCity(homeCityInput)
+                                    viewModel.saveProfileSettings(trimmedName, homeCityInput)
                                     toastLauncher.showToast(strings.settingsSaved)
                                 }
                             },
