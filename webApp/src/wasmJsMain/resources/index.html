@@ -108,6 +108,35 @@
             }
         };
 
+        window.webFirestoreGetUserProfile = function(userId, onSuccess, onFailure) {
+            try {
+                firebase.firestore().collection("users").doc(userId).collection("profile").doc("settings")
+                    .get()
+                    .then((doc) => {
+                        if (doc.exists) {
+                            onSuccess(JSON.stringify(doc.data()));
+                        } else {
+                            onSuccess("");
+                        }
+                    })
+                    .catch((err) => onFailure(err.message));
+            } catch (e) {
+                onFailure(e.message);
+            }
+        };
+
+        window.webFirestoreSaveUserProfile = function(userId, profileJson, onSuccess, onFailure) {
+            try {
+                const data = JSON.parse(profileJson);
+                firebase.firestore().collection("users").doc(userId).collection("profile").doc("settings")
+                    .set(data, { merge: true })
+                    .then(() => onSuccess())
+                    .catch((err) => onFailure(err.message));
+            } catch (e) {
+                onFailure(e.message);
+            }
+        };
+
         window.webFirestoreListenSpots = function(userId, onUpdate, onNoChange) {
             firebase.firestore().collection("spots").where("ownerUid", "==", userId)
                 .onSnapshot((snapshot) => {

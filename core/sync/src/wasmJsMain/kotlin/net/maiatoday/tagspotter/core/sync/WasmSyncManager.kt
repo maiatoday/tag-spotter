@@ -4,10 +4,13 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import net.maiatoday.tagspotter.core.database.SpotRepository
 import net.maiatoday.tagspotter.core.model.SpotDetails
 import net.maiatoday.tagspotter.core.model.SpotOrigin
+import net.maiatoday.tagspotter.core.settings.SettingsRepository
 import kotlin.coroutines.resume
 
 // External JS helper declarations for canonical /spots/{uuid} Firestore & Storage
@@ -60,8 +63,22 @@ external fun webFirestoreDeleteSpot(
     onFailure: (String) -> Unit
 )
 
+external fun webFirestoreGetUserProfile(
+    userId: String,
+    onSuccess: (String) -> Unit,
+    onFailure: (String) -> Unit
+)
+
+external fun webFirestoreSaveUserProfile(
+    userId: String,
+    profileJson: String,
+    onSuccess: () -> Unit,
+    onFailure: (String) -> Unit
+)
+
 class WasmSyncManager(
-    private val repository: SpotRepository
+    private val repository: SpotRepository,
+    private val settingsRepository: SettingsRepository? = null
 ) : SyncManager {
 
     private val _isSyncing = MutableStateFlow(false)
@@ -88,6 +105,9 @@ class WasmSyncManager(
         var runError: String? = null
 
         try {
+            // 0. Sync user profile settings
+            syncUserProfile(userId)
+
             // 1. Push stage: find all unsynced OWN local spots
             val unsyncedSpots = repository.getUnsyncedSpots()
             unsyncedSpots.forEach { localDetail ->
@@ -413,5 +433,59 @@ class WasmSyncManager(
             }
         }
         return cloudDetail.copy(images = updatedImages)
+    }
+
+    override suspend fun fetchUserProfile(userId: String): UserProfileSettings? {
+        return try {
+            val profileJson = suspendCancellableCoroutine { continuation ->
+                webFirestoreGetUserProfile(
+                    userId = userId,
+                    onSuccess = { data -> if (continuation.isActive) continuation.resume(data) },
+                    onFailure = { err ->
+                        println("Web Firestore getUserProfile failed for $userId: $err")
+                        if (continuation.isActive) continuation.resume("")
+                    }
+                )
+            }
+            if (profileJson.isBlank()) null
+            else json.decodeFromString(UserProfileSettings.serializer(), profileJson)
+        } catch (e: Exception) {
+            println("Error decoding web user profile for $userId: ${e.message}")
+            null
+        }
+    }
+
+    override suspend fun saveUserProfile(userId: String, profile: UserProfileSettings) {
+        val fields = profile.nonBlankFieldsMap()
+        if (fields.isEmpty()) return
+        try {
+            val profileJson = json.encodeToString(MapSerializer(String.serializer(), String.serializer()), fields)
+            suspendCancellableCoroutine { continuation ->
+                webFirestoreSaveUserProfile(
+                    userId = userId,
+                    profileJson = profileJson,
+                    onSuccess = { if (continuation.isActive) continuation.resume(Unit) },
+                    onFailure = { err ->
+                        println("Web Firestore saveUserProfile failed for $userId: $err")
+                        if (continuation.isActive) continuation.resume(Unit)
+                    }
+                )
+            }
+        } catch (e: Exception) {
+            println("Error saving web user profile for $userId: ${e.message}")
+        }
+    }
+
+    override suspend fun syncUserProfile(userId: String) {
+        try {
+            syncUserProfileWithSettings(
+                userId = userId,
+                settingsRepository = settingsRepository,
+                fetchRemote = ::fetchUserProfile,
+                saveRemote = ::saveUserProfile
+            )
+        } catch (e: Exception) {
+            println("Error syncing web user profile for $userId: ${e.message}")
+        }
     }
 }
