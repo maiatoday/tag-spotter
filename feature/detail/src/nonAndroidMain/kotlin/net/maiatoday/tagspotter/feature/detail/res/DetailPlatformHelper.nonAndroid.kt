@@ -12,13 +12,6 @@ actual fun rememberDetailPlatformHelper(): DetailPlatformHelper {
             }
 
             @Composable
-            override fun rememberSpeechRecognizerLauncher(onResult: (String) -> Unit): () -> Unit {
-                return {
-                    println("Speech recognition is not supported on this platform.")
-                }
-            }
-
-            @Composable
             override fun rememberPhotoPickerLauncher(onPhotosPicked: (List<Pair<String, String>>) -> Unit): () -> Unit {
                 return {
                     println("Photo picker is not supported on this platform.")

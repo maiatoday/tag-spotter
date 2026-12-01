@@ -1,8 +1,10 @@
 package net.maiatoday.tagspotter.feature.detail
 
 import net.maiatoday.tagspotter.feature.detail.res.DetailRes
-import net.maiatoday.tagspotter.feature.detail.res.rememberDetailPlatformHelper
 import net.maiatoday.tagspotter.feature.detail.res.DateFormatter
+import net.maiatoday.tagspotter.core.ui.voice.VoiceInputButton
+import net.maiatoday.tagspotter.core.ui.voice.appendSpokenText
+import net.maiatoday.tagspotter.core.ui.voice.isSpeechRecognitionSupported
 
 
 
@@ -30,7 +32,6 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -79,12 +80,8 @@ fun DetailNotesSection(
     onUpdateNote: (Long, String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val platformHelper = rememberDetailPlatformHelper()
     var editingNoteId by remember { mutableStateOf<Long?>(null) }
     var editingText by remember { mutableStateOf("") }
-    val speechLauncher = platformHelper.rememberSpeechRecognizerLauncher { spokenText ->
-        onNoteInputChange(if (noteInput.isEmpty()) spokenText else "$noteInput $spokenText")
-    }
 
     LaunchedEffect(canEdit) {
         if (!canEdit) {
@@ -255,16 +252,17 @@ fun DetailNotesSection(
                     label = { Text(stringResource(DetailRes.string.write_note_label)) },
                     placeholder = { Text(stringResource(DetailRes.string.write_note_placeholder)) },
                     modifier = Modifier.weight(1f),
-                    trailingIcon = {
-                        IconButton(
-                            onClick = speechLauncher
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Mic,
-                                contentDescription = stringResource(DetailRes.string.content_desc_voice_input),
-                                tint = MaterialTheme.colorScheme.primary
+                    trailingIcon = if (isSpeechRecognitionSupported) {
+                        {
+                            VoiceInputButton(
+                                onVoiceResult = { spokenText ->
+                                    onNoteInputChange(appendSpokenText(noteInput, spokenText))
+                                },
+                                contentDescription = stringResource(DetailRes.string.content_desc_voice_input)
                             )
                         }
+                    } else {
+                        null
                     },
                     keyboardOptions = KeyboardOptions(
                         imeAction = ImeAction.Send,

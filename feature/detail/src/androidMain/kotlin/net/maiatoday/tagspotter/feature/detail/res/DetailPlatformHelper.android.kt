@@ -1,9 +1,7 @@
 package net.maiatoday.tagspotter.feature.detail.res
 
-import android.app.Activity
 import android.content.Intent
 import android.net.Uri
-import android.speech.RecognizerIntent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -18,7 +16,6 @@ import kotlinx.coroutines.launch
 import net.maiatoday.tagspotter.core.photo.ImageOptimizer
 import net.maiatoday.tagspotter.feature.detail.R
 import java.io.File
-import java.util.Locale
 
 @Composable
 actual fun rememberDetailPlatformHelper(): DetailPlatformHelper {
@@ -48,35 +45,6 @@ actual fun rememberDetailPlatformHelper(): DetailPlatformHelper {
                     }
                 } else {
                     Toast.makeText(context, context.getString(R.string.toast_no_img_search), Toast.LENGTH_SHORT).show()
-                }
-            }
-
-            @Composable
-            override fun rememberSpeechRecognizerLauncher(onResult: (String) -> Unit): () -> Unit {
-                val speechLauncher = rememberLauncherForActivityResult(
-                    contract = ActivityResultContracts.StartActivityForResult(),
-                    onResult = { result ->
-                        if (result.resultCode == Activity.RESULT_OK) {
-                            val data = result.data
-                            val results = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-                            val spokenText = results?.firstOrNull() ?: ""
-                            if (spokenText.isNotEmpty()) {
-                                onResult(spokenText)
-                            }
-                        }
-                    }
-                )
-                return {
-                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
-                        putExtra(RecognizerIntent.EXTRA_PROMPT, context.getString(R.string.recognizer_prompt))
-                    }
-                    try {
-                        speechLauncher.launch(intent)
-                    } catch (_: Exception) {
-                        Toast.makeText(context, context.getString(R.string.speech_recognition_unsupported), Toast.LENGTH_SHORT).show()
-                    }
                 }
             }
 

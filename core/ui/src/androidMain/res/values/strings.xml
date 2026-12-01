@@ -83,4 +83,9 @@
     <string name="date_placeholder_public_place">e.g. opened 2010, circa 1990</string>
     <string name="date_placeholder_food">e.g. June 2024, last week</string>
     <string name="date_placeholder_default">e.g. circa 2023, Dec 2024</string>
+
+    <!-- Voice Input -->
+    <string name="recognizer_prompt">Speak now…</string>
+    <string name="content_desc_voice_input">Voice input</string>
+    <string name="speech_recognition_unsupported">Speech recognition is not supported on this device.</string>
 </resources>

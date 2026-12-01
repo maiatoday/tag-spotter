@@ -115,6 +115,9 @@ import net.maiatoday.tagspotter.core.ui.MapFocusTarget
 import net.maiatoday.tagspotter.core.ui.MapMarker
 import net.maiatoday.tagspotter.core.ui.image.ZoomableImageOverlay
 import net.maiatoday.tagspotter.core.ui.image.formatImageModel
+import net.maiatoday.tagspotter.core.ui.voice.VoiceInputButton
+import net.maiatoday.tagspotter.core.ui.voice.appendSpokenText
+import net.maiatoday.tagspotter.core.ui.voice.isSpeechRecognitionSupported
 import net.maiatoday.tagspotter.feature.map.MapScreen
 import net.maiatoday.tagspotter.feature.tagalong.fixtures.TagAlongMockFixtures
 
@@ -1038,6 +1041,17 @@ private fun ChatPane(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                        },
+                        trailingIcon = if (isSpeechRecognitionSupported) {
+                            {
+                                VoiceInputButton(
+                                    onVoiceResult = { spokenText ->
+                                        onInputTextChanged(appendSpokenText(inputText, spokenText))
+                                    }
+                                )
+                            }
+                        } else {
+                            null
                         },
                         modifier = Modifier
                             .weight(1f)
