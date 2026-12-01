@@ -76,4 +76,7 @@ object TagStrings {
     val date_placeholder_public_place: StringResource = Res.string.date_placeholder_public_place
     val date_placeholder_food: StringResource = Res.string.date_placeholder_food
     val date_placeholder_default: StringResource = Res.string.date_placeholder_default
+    val recognizer_prompt: StringResource = Res.string.recognizer_prompt
+    val content_desc_voice_input: StringResource = Res.string.content_desc_voice_input
+    val speech_recognition_unsupported: StringResource = Res.string.speech_recognition_unsupported
 }
