@@ -123,6 +123,7 @@ class JvmSyncManager(
     private var realtimeJob: Job? = null
     private var activeUserId: String? = null
     private var profileSyncedUserId: String? = null
+    private val pendingProfileEdits = PendingUserProfileEdits()
     private val coroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 
     override suspend fun syncNow() {
@@ -140,7 +141,9 @@ class JvmSyncManager(
 
         try {
             if (includeProfile) {
-                syncUserProfile(userId)
+                if (syncUserProfileInternal(userId, isStillActive = { activeUserId == userId })) {
+                    profileSyncedUserId = userId
+                }
             }
 
             // 1. Push stage: find all unsynced OWN local spots
@@ -294,11 +297,19 @@ class JvmSyncManager(
         activeUserId = userId
         realtimeJob?.cancel()
         realtimeJob = coroutineScope.launch {
-            if (profileSyncedUserId != userId) {
-                profileSyncedUserId = userId
-                syncUserProfile(userId)
-            }
+            var startupProfileAttempts = 0
             while (isActive) {
+                val shouldRetryStartupProfile =
+                    profileSyncedUserId != userId && startupProfileAttempts < MAX_PROFILE_SYNC_STARTUP_ATTEMPTS
+                val hasPendingProfile = pendingProfileEdits.get(userId) != null
+                if (shouldRetryStartupProfile || hasPendingProfile) {
+                    if (shouldRetryStartupProfile) {
+                        startupProfileAttempts++
+                    }
+                    if (syncUserProfileInternal(userId, isStillActive = { activeUserId == userId })) {
+                        profileSyncedUserId = userId
+                    }
+                }
                 try {
                     syncNowInternal(includeProfile = false)
                 } catch (e: Exception) {
@@ -857,59 +868,76 @@ class JvmSyncManager(
     }
 
     override suspend fun fetchUserProfile(userId: String): UserProfileSettings? {
-        return try {
-            val docUrl = "$firestoreOrigin/v1/projects/${JvmFirebaseConfig.projectId}/databases/(default)/documents/users/$userId/profile/settings"
-            val response = client.authenticatedClient.get(docUrl)
-            if (response.status.value == 404) return null
-            if (response.status.value !in 200..299) {
-                println("Failed to fetch user profile for $userId: ${response.status.value}")
-                return null
+        val docUrl = "$firestoreOrigin/v1/projects/${JvmFirebaseConfig.projectId}/databases/(default)/documents/users/$userId/profile/settings"
+        val response = client.authenticatedClient.get(docUrl)
+        if (response.status.value == 404) return null
+        if (response.status.value !in 200..299) {
+            throw IllegalStateException("Failed to fetch user profile for $userId: HTTP ${response.status.value}")
+        }
+        val body = client.jsonConfig.parseToJsonElement(response.bodyAsText()).jsonObject
+        val fields = body["fields"]?.jsonObject ?: return UserProfileSettings()
+        val standardFields = fields.mapValues { it.value.jsonObject.fromFirestoreValue() }
+        return client.jsonConfig.decodeFromJsonElement(UserProfileSettings.serializer(), JsonObject(standardFields))
+    }
+
+    private suspend fun writeUserProfileRemote(userId: String, profile: UserProfileSettings) {
+        val fields = profile.nonBlankFieldsMap()
+        if (fields.isEmpty()) return
+        val maskQuery = fields.keys.joinToString("&") { "updateMask.fieldPaths=$it" }
+        val docUrl = "$firestoreOrigin/v1/projects/${JvmFirebaseConfig.projectId}/databases/(default)/documents/users/$userId/profile/settings?$maskQuery"
+        val firestoreFields = buildJsonObject {
+            fields.forEach { (key, value) ->
+                put(key, buildJsonObject { put("stringValue", value) })
             }
-            val body = client.jsonConfig.parseToJsonElement(response.bodyAsText()).jsonObject
-            val fields = body["fields"]?.jsonObject ?: return null
-            val standardFields = fields.mapValues { it.value.jsonObject.fromFirestoreValue() }
-            client.jsonConfig.decodeFromJsonElement(UserProfileSettings.serializer(), JsonObject(standardFields))
-        } catch (e: Exception) {
-            println("Error fetching user profile for $userId: ${e.message}")
-            null
+        }
+        val response = client.authenticatedClient.patch(docUrl) {
+            contentType(ContentType.Application.Json)
+            setBody(buildJsonObject {
+                put("fields", firestoreFields)
+            })
+        }
+        if (response.status.value !in 200..299) {
+            throw IllegalStateException("Failed to save user profile for $userId: HTTP ${response.status.value} ${response.bodyAsText()}")
         }
     }
 
-    override suspend fun saveUserProfile(userId: String, profile: UserProfileSettings) {
-        val fields = profile.nonBlankFieldsMap()
-        if (fields.isEmpty()) return
-        try {
-            val maskQuery = fields.keys.joinToString("&") { "updateMask.fieldPaths=$it" }
-            val docUrl = "$firestoreOrigin/v1/projects/${JvmFirebaseConfig.projectId}/databases/(default)/documents/users/$userId/profile/settings?$maskQuery"
-            val firestoreFields = buildJsonObject {
-                fields.forEach { (key, value) ->
-                    put(key, buildJsonObject { put("stringValue", value) })
-                }
-            }
-            val response = client.authenticatedClient.patch(docUrl) {
-                contentType(ContentType.Application.Json)
-                setBody(buildJsonObject {
-                    put("fields", firestoreFields)
-                })
-            }
-            if (response.status.value !in 200..299) {
-                println("Failed to save user profile for $userId: ${response.status.value} ${response.bodyAsText()}")
-            }
-        } catch (e: Exception) {
+    override suspend fun saveUserProfile(userId: String, profile: UserProfileSettings): Result<Unit> {
+        return saveUserProfileWithPending(
+            userId = userId,
+            profile = profile,
+            pendingEdits = pendingProfileEdits,
+            writeRemote = ::writeUserProfileRemote
+        ).onFailure { e ->
             println("Error saving user profile for $userId: ${e.message}")
         }
     }
 
     override suspend fun syncUserProfile(userId: String) {
-        try {
+        syncUserProfileInternal(userId, isStillActive = { activeUserId == null || activeUserId == userId })
+    }
+
+    private suspend fun syncUserProfileInternal(
+        userId: String,
+        isStillActive: () -> Boolean
+    ): Boolean {
+        return try {
             syncUserProfileWithSettings(
                 userId = userId,
                 settingsRepository = settingsRepository,
+                pendingEdits = pendingProfileEdits,
+                isStillActive = isStillActive,
                 fetchRemote = ::fetchUserProfile,
-                saveRemote = ::saveUserProfile
+                writeRemote = ::writeUserProfileRemote
             )
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             println("Error syncing user profile for $userId: ${e.message}")
+            false
         }
+    }
+
+    companion object {
+        private const val MAX_PROFILE_SYNC_STARTUP_ATTEMPTS = 5
     }
 }
