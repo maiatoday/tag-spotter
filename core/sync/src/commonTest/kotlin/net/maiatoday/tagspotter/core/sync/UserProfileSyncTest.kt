@@ -88,7 +88,7 @@ class UserProfileSyncTest {
             userId = "uid-1",
             settingsRepository = settingsRepo,
             fetchRemote = { UserProfileSettings(photographerName = "Maia", homeCity = "London") },
-            saveRemote = { _, profile -> pushed = profile }
+            writeRemote = { _, profile -> pushed = profile }
         )
 
         assertEquals("Maia", settingsRepo.photographerName.first())
@@ -106,7 +106,7 @@ class UserProfileSyncTest {
             userId = "uid-2",
             settingsRepository = settingsRepo,
             fetchRemote = { null },
-            saveRemote = { uid, profile ->
+            writeRemote = { uid, profile ->
                 pushedUserId = uid
                 pushed = profile
             }
@@ -116,5 +116,75 @@ class UserProfileSyncTest {
         assertEquals("Cape Town", settingsRepo.homeCity.first())
         assertEquals("uid-2", pushedUserId)
         assertEquals(UserProfileSettings(photographerName = "Maia", homeCity = "Cape Town"), pushed)
+    }
+
+    @Test
+    fun failedSaveIsRetainedAndFlushedBeforeRemoteCanOverwrite() = runTest {
+        val settingsRepo = FakeSettingsRepository(initialName = "NewName", initialHomeCity = "Berlin")
+        val pendingEdits = PendingUserProfileEdits()
+        var failWrites = true
+        val written = mutableListOf<UserProfileSettings>()
+
+        val failedResult = saveUserProfileWithPending(
+            userId = "uid-3",
+            profile = UserProfileSettings(photographerName = "NewName"),
+            pendingEdits = pendingEdits,
+            writeRemote = { _, profile ->
+                if (failWrites) throw IllegalStateException("offline")
+                written.add(profile)
+            }
+        )
+        assertTrue(failedResult.isFailure)
+
+        // While offline, sync fails at flushing pending edit and does NOT overwrite local NewName with OldName
+        val offlineSyncOk = syncUserProfileWithSettings(
+            userId = "uid-3",
+            settingsRepository = settingsRepo,
+            pendingEdits = pendingEdits,
+            fetchRemote = { UserProfileSettings(photographerName = "OldName", homeCity = "London") },
+            writeRemote = { _, profile ->
+                if (failWrites) throw IllegalStateException("offline")
+                written.add(profile)
+            }
+        )
+        assertEquals(false, offlineSyncOk)
+        assertEquals("NewName", settingsRepo.photographerName.first())
+
+        // Once online, pending edit is flushed first, then remote homeCity is restored
+        failWrites = false
+        val onlineSyncOk = syncUserProfileWithSettings(
+            userId = "uid-3",
+            settingsRepository = settingsRepo,
+            pendingEdits = pendingEdits,
+            fetchRemote = { UserProfileSettings(photographerName = "NewName", homeCity = "London") },
+            writeRemote = { _, profile -> written.add(profile) }
+        )
+        assertTrue(onlineSyncOk)
+        assertEquals(listOf(UserProfileSettings(photographerName = "NewName")), written)
+        assertEquals("NewName", settingsRepo.photographerName.first())
+        assertEquals("London", settingsRepo.homeCity.first())
+        assertNull(pendingEdits.get("uid-3"))
+    }
+
+    @Test
+    fun syncAbortsWithoutOverwritingLocalSettingsWhenActiveAccountChanges() = runTest {
+        val settingsRepo = FakeSettingsRepository(initialName = "AccountB", initialHomeCity = "Paris")
+        var activeUid = "account-a"
+
+        val completed = syncUserProfileWithSettings(
+            userId = "account-a",
+            settingsRepository = settingsRepo,
+            isStillActive = { activeUid == "account-a" },
+            fetchRemote = {
+                // Account switches mid-flight
+                activeUid = "account-b"
+                UserProfileSettings(photographerName = "AccountA", homeCity = "Rome")
+            },
+            writeRemote = { _, _ -> error("Should not write after account switch") }
+        )
+
+        assertEquals(false, completed)
+        assertEquals("AccountB", settingsRepo.photographerName.first())
+        assertEquals("Paris", settingsRepo.homeCity.first())
     }
 }

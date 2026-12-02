@@ -12,6 +12,7 @@ import net.maiatoday.tagspotter.core.model.SpotDetails
 import net.maiatoday.tagspotter.core.model.SpotOrigin
 import net.maiatoday.tagspotter.core.settings.SettingsRepository
 import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 // External JS helper declarations for canonical /spots/{uuid} Firestore & Storage
 external fun webFirestoreSaveSpot(
@@ -92,6 +93,9 @@ class WasmSyncManager(
 
     private var activeUserId: String? = null
     private var isListening = false
+    private var initialSyncJob: Job? = null
+    private var profileSyncJob: Job? = null
+    private val pendingProfileEdits = PendingUserProfileEdits()
     private val coroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -106,7 +110,7 @@ class WasmSyncManager(
 
         try {
             // 0. Sync user profile settings
-            syncUserProfile(userId)
+            syncUserProfileInternal(userId, isStillActive = { activeUserId == userId })
 
             // 1. Push stage: find all unsynced OWN local spots
             val unsyncedSpots = repository.getUnsyncedSpots()
@@ -199,9 +203,16 @@ class WasmSyncManager(
     }
 
     override fun startRealtimeSync(userId: String) {
+        val switchedAccount = activeUserId != userId
         activeUserId = userId
-        if (isListening) return
+        if (isListening && !switchedAccount) return
         isListening = true
+        initialSyncJob?.cancel()
+        profileSyncJob?.cancel()
+
+        profileSyncJob = coroutineScope.launch {
+            syncUserProfileInternal(userId, isStillActive = { activeUserId == userId })
+        }
 
         try {
             webFirestoreListenSpots(
@@ -232,12 +243,16 @@ class WasmSyncManager(
             println("Error starting web realtime sync: ${e.message}")
         }
 
-        coroutineScope.launch {
+        initialSyncJob = coroutineScope.launch {
             syncNow()
         }
     }
 
     override fun stopRealtimeSync() {
+        initialSyncJob?.cancel()
+        initialSyncJob = null
+        profileSyncJob?.cancel()
+        profileSyncJob = null
         activeUserId = null
         isListening = false
     }
@@ -436,56 +451,79 @@ class WasmSyncManager(
     }
 
     override suspend fun fetchUserProfile(userId: String): UserProfileSettings? {
-        return try {
-            val profileJson = suspendCancellableCoroutine { continuation ->
-                webFirestoreGetUserProfile(
-                    userId = userId,
-                    onSuccess = { data -> if (continuation.isActive) continuation.resume(data) },
-                    onFailure = { err ->
-                        println("Web Firestore getUserProfile failed for $userId: $err")
-                        if (continuation.isActive) continuation.resume("")
+        val profileJson = suspendCancellableCoroutine { continuation ->
+            webFirestoreGetUserProfile(
+                userId = userId,
+                onSuccess = { data -> if (continuation.isActive) continuation.resume(data) },
+                onFailure = { err ->
+                    if (continuation.isActive) {
+                        continuation.resumeWithException(
+                            IllegalStateException("Web Firestore getUserProfile failed for $userId: $err")
+                        )
                     }
-                )
-            }
-            if (profileJson.isBlank()) null
-            else json.decodeFromString(UserProfileSettings.serializer(), profileJson)
-        } catch (e: Exception) {
-            println("Error decoding web user profile for $userId: ${e.message}")
+                }
+            )
+        }
+        return if (profileJson.isBlank()) {
             null
+        } else {
+            json.decodeFromString(UserProfileSettings.serializer(), profileJson)
         }
     }
 
-    override suspend fun saveUserProfile(userId: String, profile: UserProfileSettings) {
+    private suspend fun writeUserProfileRemote(userId: String, profile: UserProfileSettings) {
         val fields = profile.nonBlankFieldsMap()
         if (fields.isEmpty()) return
-        try {
-            val profileJson = json.encodeToString(MapSerializer(String.serializer(), String.serializer()), fields)
-            suspendCancellableCoroutine { continuation ->
-                webFirestoreSaveUserProfile(
-                    userId = userId,
-                    profileJson = profileJson,
-                    onSuccess = { if (continuation.isActive) continuation.resume(Unit) },
-                    onFailure = { err ->
-                        println("Web Firestore saveUserProfile failed for $userId: $err")
-                        if (continuation.isActive) continuation.resume(Unit)
+        val profileJson = json.encodeToString(MapSerializer(String.serializer(), String.serializer()), fields)
+        suspendCancellableCoroutine { continuation ->
+            webFirestoreSaveUserProfile(
+                userId = userId,
+                profileJson = profileJson,
+                onSuccess = { if (continuation.isActive) continuation.resume(Unit) },
+                onFailure = { err ->
+                    if (continuation.isActive) {
+                        continuation.resumeWithException(
+                            IllegalStateException("Web Firestore saveUserProfile failed for $userId: $err")
+                        )
                     }
-                )
-            }
-        } catch (e: Exception) {
+                }
+            )
+        }
+    }
+
+    override suspend fun saveUserProfile(userId: String, profile: UserProfileSettings): Result<Unit> {
+        return saveUserProfileWithPending(
+            userId = userId,
+            profile = profile,
+            pendingEdits = pendingProfileEdits,
+            writeRemote = ::writeUserProfileRemote
+        ).onFailure { e ->
             println("Error saving web user profile for $userId: ${e.message}")
         }
     }
 
     override suspend fun syncUserProfile(userId: String) {
-        try {
+        syncUserProfileInternal(userId, isStillActive = { activeUserId == null || activeUserId == userId })
+    }
+
+    private suspend fun syncUserProfileInternal(
+        userId: String,
+        isStillActive: () -> Boolean
+    ): Boolean {
+        return try {
             syncUserProfileWithSettings(
                 userId = userId,
                 settingsRepository = settingsRepository,
+                pendingEdits = pendingProfileEdits,
+                isStillActive = isStillActive,
                 fetchRemote = ::fetchUserProfile,
-                saveRemote = ::saveUserProfile
+                writeRemote = ::writeUserProfileRemote
             )
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             println("Error syncing web user profile for $userId: ${e.message}")
+            false
         }
     }
 }

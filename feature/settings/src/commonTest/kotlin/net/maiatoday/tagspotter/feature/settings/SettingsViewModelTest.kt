@@ -96,8 +96,9 @@ class FakeSyncManager : SyncManager {
     override suspend fun saveUserProfile(
         userId: String,
         profile: net.maiatoday.tagspotter.core.sync.UserProfileSettings
-    ) {
+    ): Result<Unit> {
         savedProfiles.add(userId to profile)
+        return Result.success(Unit)
     }
 
     override suspend fun syncNow() {

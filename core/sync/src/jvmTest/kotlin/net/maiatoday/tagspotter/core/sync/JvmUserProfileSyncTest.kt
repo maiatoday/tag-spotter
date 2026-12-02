@@ -134,4 +134,103 @@ class JvmUserProfileSyncTest {
             server.stop(0)
         }
     }
+
+    @Test
+    fun syncUserProfileDoesNotOverwriteRemoteWhenGetReturns503(): Unit = runBlocking {
+        var patchCalled = false
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { exchange ->
+            when (exchange.requestMethod) {
+                "GET" -> exchange.sendResponseHeaders(503, -1)
+                "PATCH" -> {
+                    patchCalled = true
+                    exchange.sendResponseHeaders(200, -1)
+                }
+                else -> exchange.sendResponseHeaders(405, -1)
+            }
+        }
+        server.start()
+        try {
+            val origin = "http://127.0.0.1:${server.address.port}"
+            val settingsRepo = FakeSettingsRepository(initialName = "", initialHomeCity = "Berlin")
+            val manager = JvmSyncManager(
+                repository = FakeSpotRepository(),
+                client = JvmFirebaseClient(ProfileTestSecureStorage()),
+                firestoreOrigin = origin,
+                settingsRepository = settingsRepo
+            )
+
+            manager.syncUserProfile("user-503")
+            assertFalse(patchCalled)
+            assertEquals("Berlin", settingsRepo.homeCity.first())
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun failedSaveIsRetriedOnNextSyncInsteadOfBeingOverwrittenByStaleRemote(): Unit = runBlocking {
+        var remoteName = "OldName"
+        var failPatch = true
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { exchange ->
+            when (exchange.requestMethod) {
+                "GET" -> {
+                    val body = """
+                        {
+                          "name": "projects/test/databases/(default)/documents/users/user-retry/profile/settings",
+                          "fields": {
+                            "photographerName": { "stringValue": "$remoteName" },
+                            "homeCity": { "stringValue": "London" }
+                          }
+                        }
+                    """.trimIndent().toByteArray()
+                    exchange.responseHeaders.add("Content-Type", "application/json")
+                    exchange.sendResponseHeaders(200, body.size.toLong())
+                    exchange.responseBody.use { it.write(body) }
+                }
+                "PATCH" -> {
+                    val reqBody = exchange.requestBody.bufferedReader().readText()
+                    if (failPatch) {
+                        exchange.sendResponseHeaders(503, -1)
+                    } else {
+                        if (reqBody.contains("NewName")) remoteName = "NewName"
+                        val body = """{"name":"ok"}""".toByteArray()
+                        exchange.responseHeaders.add("Content-Type", "application/json")
+                        exchange.sendResponseHeaders(200, body.size.toLong())
+                        exchange.responseBody.use { it.write(body) }
+                    }
+                }
+                else -> exchange.sendResponseHeaders(405, -1)
+            }
+        }
+        server.start()
+        try {
+            val origin = "http://127.0.0.1:${server.address.port}"
+            val settingsRepo = FakeSettingsRepository(initialName = "NewName", initialHomeCity = "Berlin")
+            val manager = JvmSyncManager(
+                repository = FakeSpotRepository(),
+                client = JvmFirebaseClient(ProfileTestSecureStorage()),
+                firestoreOrigin = origin,
+                settingsRepository = settingsRepo
+            )
+
+            // 1. Save fails while offline -> Result.failure, edit retained
+            val saveResult = manager.saveUserProfile("user-retry", UserProfileSettings(photographerName = "NewName"))
+            assertTrue(saveResult.isFailure)
+
+            // 2. Sync while still failing -> local NewName is NOT overwritten by stale remote OldName
+            manager.syncUserProfile("user-retry")
+            assertEquals("NewName", settingsRepo.photographerName.first())
+
+            // 3. Connectivity recovers -> pending NewName is pushed and remote homeCity is restored
+            failPatch = false
+            manager.syncUserProfile("user-retry")
+            assertEquals("NewName", remoteName)
+            assertEquals("NewName", settingsRepo.photographerName.first())
+            assertEquals("London", settingsRepo.homeCity.first())
+        } finally {
+            server.stop(0)
+        }
+    }
 }
