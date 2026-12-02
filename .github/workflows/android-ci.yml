@@ -29,5 +29,35 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Run local unit tests
-        run: ./gradlew test
+      - name: Run unit tests with Kover coverage
+        run: ./gradlew :koverXmlReport :koverHtmlReport :koverLog
+
+      - name: Publish coverage summary
+        if: always() && hashFiles('build/reports/kover/report.xml') != ''
+        run: |
+          python3 - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import xml.etree.ElementTree as ET
+
+          root = ET.parse("build/reports/kover/report.xml").getroot()
+          print("## Test Coverage (Kover)")
+          print("")
+          print("| Metric | Covered | Missed | Coverage |")
+          print("| :--- | ---: | ---: | ---: |")
+          for counter in root.findall("counter"):
+              ctype = counter.attrib["type"].capitalize()
+              missed = int(counter.attrib["missed"])
+              covered = int(counter.attrib["covered"])
+              total = missed + covered
+              pct = (covered / total * 100.0) if total else 0.0
+              print(f"| {ctype} | {covered} | {missed} | {pct:.2f}% |")
+          EOF
+
+      - name: Upload Kover coverage reports
+        if: always() && hashFiles('build/reports/kover/report.xml') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: kover-coverage-report
+          path: |
+            build/reports/kover/report.xml
+            build/reports/kover/html/
+          retention-days: 14
