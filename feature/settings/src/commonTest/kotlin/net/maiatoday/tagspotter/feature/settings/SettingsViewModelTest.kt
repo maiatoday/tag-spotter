@@ -91,6 +91,15 @@ class FakeSyncManager : SyncManager {
     var stopRealtimeSyncCalled = false
     var syncNowCalled = false
     var syncPublicSpotsCalled = false
+    val savedProfiles = mutableListOf<Pair<String, net.maiatoday.tagspotter.core.sync.UserProfileSettings>>()
+
+    override suspend fun saveUserProfile(
+        userId: String,
+        profile: net.maiatoday.tagspotter.core.sync.UserProfileSettings
+    ): Result<Unit> {
+        savedProfiles.add(userId to profile)
+        return Result.success(Unit)
+    }
 
     override suspend fun syncNow() {
         syncNowCalled = true
@@ -322,5 +331,69 @@ class SettingsViewModelTest {
         viewModel.updateShowPublicSpots(true)
         assertTrue(viewModel.showPublicSpots.value)
         assertTrue(syncManager.syncPublicSpotsCalled)
+    }
+
+    @Test
+    fun saveProfileSettingsPersistsToBackendWhenLoggedInAndIgnoresBlankValues() = runTest {
+        val viewModel = SettingsViewModel(
+            settingsRepository,
+            spotRepository,
+            authService,
+            syncManager,
+            net.maiatoday.tagspotter.core.ai.UnsupportedAiRecognitionService()
+        )
+        backgroundScope.launch(testDispatcher) { viewModel.photographerName.collect {} }
+        backgroundScope.launch(testDispatcher) { viewModel.homeCity.collect {} }
+
+        // 1. Logged out: updates locally only, does not persist to backend
+        viewModel.saveProfileSettings("Offline Maia", "Rome")
+        assertEquals("Offline Maia", viewModel.photographerName.value)
+        assertEquals("Rome", viewModel.homeCity.value)
+        assertTrue(syncManager.savedProfiles.isEmpty())
+
+        // 2. Logged in (email): persists non-blank values to backend
+        viewModel.signInWithEmailAndPassword("maia@example.com", "secret") {}
+        viewModel.saveProfileSettings("Maia", "London")
+        assertEquals("Maia", viewModel.photographerName.value)
+        assertEquals("London", viewModel.homeCity.value)
+        assertEquals(1, syncManager.savedProfiles.size)
+        assertEquals(
+            "email_uid" to net.maiatoday.tagspotter.core.sync.UserProfileSettings(
+                photographerName = "Maia",
+                homeCity = "London"
+            ),
+            syncManager.savedProfiles.last()
+        )
+
+        // 3. Blank photographerName does not overwrite local value and sends only non-blank homeCity
+        viewModel.saveProfileSettings("   ", "Tokyo")
+        assertEquals("Maia", viewModel.photographerName.value)
+        assertEquals("Tokyo", viewModel.homeCity.value)
+        assertEquals(
+            "email_uid" to net.maiatoday.tagspotter.core.sync.UserProfileSettings(
+                photographerName = "",
+                homeCity = "Tokyo"
+            ),
+            syncManager.savedProfiles.last()
+        )
+
+        // 4. Both blank: neither overwrites local nor calls backend
+        val countBefore = syncManager.savedProfiles.size
+        viewModel.saveProfileSettings("", "   ")
+        assertEquals("Maia", viewModel.photographerName.value)
+        assertEquals("Tokyo", viewModel.homeCity.value)
+        assertEquals(countBefore, syncManager.savedProfiles.size)
+
+        // 5. Logged in (Google): individual update also persists to backend
+        viewModel.signInWithGoogle()
+        viewModel.updatePhotographerName("Google Maia")
+        assertEquals("Google Maia", viewModel.photographerName.value)
+        assertEquals(
+            "google_uid" to net.maiatoday.tagspotter.core.sync.UserProfileSettings(
+                photographerName = "Google Maia",
+                homeCity = ""
+            ),
+            syncManager.savedProfiles.last()
+        )
     }
 }

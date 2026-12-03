@@ -64,4 +64,8 @@ interface SyncManager {
     ): List<SpotDetails> = emptyList()
 
     suspend fun syncPublicSpots() {}
+
+    suspend fun fetchUserProfile(userId: String): UserProfileSettings? = null
+    suspend fun saveUserProfile(userId: String, profile: UserProfileSettings): Result<Unit> = Result.success(Unit)
+    suspend fun syncUserProfile(userId: String) {}
 }

@@ -55,7 +55,9 @@ val setupIosDummyFrameworks = tasks.register("setupIosDummyFrameworks") {
 }
 
 subprojects {
-    apply(plugin = "org.jetbrains.kotlinx.kover")
+    if (path != ":webApp") {
+        apply(plugin = "org.jetbrains.kotlinx.kover")
+    }
 
     afterEvaluate {
         plugins.withId("org.jetbrains.kotlin.multiplatform") {
@@ -82,6 +84,31 @@ subprojects {
     }
 }
 
+kover {
+    reports {
+        filters {
+            excludes {
+                classes(
+                    "*.BuildConfig",
+                    "*.R",
+                    "*.R$*",
+                    "*_Impl",
+                    "*_Impl$*",
+                    "*ComposableSingletons*",
+                    "*\$\$serializer",
+                )
+                packages(
+                    "*.generated.resources",
+                )
+                annotatedBy(
+                    "androidx.compose.ui.tooling.preview.Preview",
+                    "org.jetbrains.compose.ui.tooling.preview.Preview",
+                )
+            }
+        }
+    }
+}
+
 dependencies {
     kover(dependencies.project(":androidApp"))
     kover(dependencies.project(":core:model"))
@@ -92,11 +119,14 @@ dependencies {
     kover(dependencies.project(":core:settings"))
     kover(dependencies.project(":core:ai"))
     kover(dependencies.project(":core:ui"))
+    kover(dependencies.project(":core:a2ui"))
+    kover(dependencies.project(":core:agent"))
     kover(dependencies.project(":feature:gallery"))
     kover(dependencies.project(":feature:map"))
     kover(dependencies.project(":feature:detail"))
     kover(dependencies.project(":feature:settings"))
     kover(dependencies.project(":feature:main"))
+    kover(dependencies.project(":feature:tagalong"))
     kover(dependencies.project(":wear"))
     kover(dependencies.project(":desktopApp"))
 }

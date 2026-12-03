@@ -7,14 +7,18 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import net.maiatoday.tagspotter.core.database.SpotRepository
 import net.maiatoday.tagspotter.core.model.SpotDetails
 import net.maiatoday.tagspotter.core.model.SpotImage
 import net.maiatoday.tagspotter.core.model.SpotOrigin
+import net.maiatoday.tagspotter.core.settings.SettingsRepository
 import kotlin.time.Duration.Companion.milliseconds
 
 class NonWebSyncManager(
-    private val repository: SpotRepository
+    private val repository: SpotRepository,
+    private val settingsRepository: SettingsRepository? = null
 ) : SyncManager {
 
     private val _isSyncing = MutableStateFlow(false)
@@ -45,7 +49,10 @@ class NonWebSyncManager(
         }
     }
     private var realtimeJob: Job? = null
+    private var initialSyncJob: Job? = null
+    private var profileSyncJob: Job? = null
     private var activeUserId: String? = null
+    private val pendingProfileEdits = PendingUserProfileEdits()
     private val coroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
     private val TAG = "NonWebSyncManager"
 
@@ -73,6 +80,9 @@ class NonWebSyncManager(
             }
 
             val spotsCollection = currentFirestore.collection("spots")
+
+            // 0. Sync user profile settings (photographerName, homeCity)
+            syncUserProfileInternal(userId, isStillActive = { activeUserId == userId })
 
             // 1. Push stage: find all unsynced OWN local spots (IMPORTED & PUBLIC_CACHE excluded by DAO)
             val unsyncedSpots = repository.getUnsyncedSpots()
@@ -163,10 +173,16 @@ class NonWebSyncManager(
         platformLog(TAG, "startRealtimeSync called with userId: $userId")
         activeUserId = userId
         realtimeJob?.cancel()
+        initialSyncJob?.cancel()
+        profileSyncJob?.cancel()
         val currentFirestore = firestore
         if (currentFirestore == null) {
             platformLog(TAG, "Skipping realtime sync on Desktop JVM (Firestore unavailable)")
             return
+        }
+
+        profileSyncJob = coroutineScope.launch {
+            syncUserProfileInternal(userId, isStillActive = { activeUserId == userId })
         }
 
         realtimeJob = coroutineScope.launch {
@@ -217,7 +233,7 @@ class NonWebSyncManager(
             }
         }
 
-        coroutineScope.launch {
+        initialSyncJob = coroutineScope.launch {
             syncNow()
         }
     }
@@ -225,6 +241,10 @@ class NonWebSyncManager(
     override fun stopRealtimeSync() {
         realtimeJob?.cancel()
         realtimeJob = null
+        initialSyncJob?.cancel()
+        initialSyncJob = null
+        profileSyncJob?.cancel()
+        profileSyncJob = null
         activeUserId = null
     }
 
@@ -611,5 +631,71 @@ class NonWebSyncManager(
             }.awaitAll()
         }
         return cloudDetail.copy(images = updatedImages)
+    }
+
+    override suspend fun fetchUserProfile(userId: String): UserProfileSettings? {
+        val currentFirestore = firestore ?: throw IllegalStateException("Firestore unavailable")
+        return try {
+            val snapshot = currentFirestore.collection("users")
+                .document(userId)
+                .collection("profile")
+                .document("settings")
+                .get()
+            if (!snapshot.exists) return null
+            snapshot.data(UserProfileSettings.serializer())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            platformLogError(TAG, "Error fetching user profile for $userId", e)
+            throw e
+        }
+    }
+
+    private suspend fun writeUserProfileRemote(userId: String, profile: UserProfileSettings) {
+        val currentFirestore = firestore ?: throw IllegalStateException("Firestore unavailable")
+        val fields = profile.nonBlankFieldsMap()
+        if (fields.isEmpty()) return
+        currentFirestore.collection("users")
+            .document(userId)
+            .collection("profile")
+            .document("settings")
+            .set(MapSerializer(String.serializer(), String.serializer()), fields, merge = true)
+    }
+
+    override suspend fun saveUserProfile(userId: String, profile: UserProfileSettings): Result<Unit> {
+        return saveUserProfileWithPending(
+            userId = userId,
+            profile = profile,
+            pendingEdits = pendingProfileEdits,
+            writeRemote = ::writeUserProfileRemote
+        ).onFailure { e ->
+            platformLogError(TAG, "Error saving user profile for $userId", e)
+        }
+    }
+
+    override suspend fun syncUserProfile(userId: String) {
+        syncUserProfileInternal(userId, isStillActive = { activeUserId == null || activeUserId == userId })
+    }
+
+    private suspend fun syncUserProfileInternal(
+        userId: String,
+        isStillActive: () -> Boolean
+    ): Boolean {
+        if (firestore == null) return false
+        return try {
+            syncUserProfileWithSettings(
+                userId = userId,
+                settingsRepository = settingsRepository,
+                pendingEdits = pendingProfileEdits,
+                isStillActive = isStillActive,
+                fetchRemote = ::fetchUserProfile,
+                writeRemote = ::writeUserProfileRemote
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            platformLogError(TAG, "Error syncing user profile for $userId", e)
+            false
+        }
     }
 }
