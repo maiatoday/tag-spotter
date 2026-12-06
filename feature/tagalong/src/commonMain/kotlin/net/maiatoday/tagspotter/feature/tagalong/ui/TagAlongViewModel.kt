@@ -806,7 +806,7 @@ class TagAlongViewModel(
 
                 chatRepository.insertMessage(
                     ChatMessage(
-                        sessionId = _uiState.value.sessionId,
+                        sessionId = currentSessionId,
                         sender = "agent",
                         text = effectiveText,
                         a2uiPayloadJson = finalPayload,
@@ -834,7 +834,7 @@ class TagAlongViewModel(
                 }
                 chatRepository.insertMessage(
                     ChatMessage(
-                        sessionId = _uiState.value.sessionId,
+                        sessionId = currentSessionId,
                         sender = "agent",
                         text = errorMsg,
                         timestamp = epochMillis()
