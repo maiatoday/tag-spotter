@@ -101,6 +101,7 @@ kover {
                     "*.generated.resources",
                 )
                 annotatedBy(
+                    "androidx.compose.runtime.Composable",
                     "androidx.compose.ui.tooling.preview.Preview",
                     "org.jetbrains.compose.ui.tooling.preview.Preview",
                 )
