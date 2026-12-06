@@ -292,7 +292,9 @@ fun createJetpackHybridCatalog(
                         onValueChange(updated.toList())
                     }
                 },
-                modifier = pickerModifier
+                modifier = pickerModifier,
+                filterable = filterable,
+                enabled = enabled
             )
         }
     }

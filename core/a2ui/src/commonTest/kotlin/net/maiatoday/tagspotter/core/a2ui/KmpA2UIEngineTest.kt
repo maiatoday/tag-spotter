@@ -10,6 +10,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import net.maiatoday.tagspotter.core.a2ui.engine.KmpA2UIEngine
+import net.maiatoday.tagspotter.core.a2ui.engine.resolveKmpActionContext
 import net.maiatoday.tagspotter.core.a2ui.engine.toNativeValue
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -95,6 +96,52 @@ class KmpA2UIEngineTest {
         assertTrue(functions.containsKey("focusMap"))
         assertTrue(functions.containsKey("openSpotDetail"))
         assertTrue(functions.containsKey("openGoogleMapsRoute"))
+
+        // Verify TourCard schema uses the renderer's actual property names
+        val tourProps = components["TourCard"]?.jsonObject?.get("properties")?.jsonObject
+        assertNotNull(tourProps)
+        assertTrue(tourProps.containsKey("estimatedMinutes"))
+        assertTrue(tourProps.containsKey("totalDistanceKm"))
+        assertTrue(tourProps.containsKey("description"))
+
+        // Verify unsupported "stretch" alignment is not advertised in Column/Row align enums
+        val colAlignEnum = components["Column"]?.jsonObject?.get("properties")?.jsonObject?.get("align")?.jsonObject?.get("enum")?.jsonArray
+        assertNotNull(colAlignEnum)
+        assertTrue(colAlignEnum.none { it.jsonPrimitive.contentOrNull == "stretch" })
+    }
+
+    @Test
+    fun testResolveKmpActionContextPreservesLiteralWaypointsArray() {
+        val engine = KmpA2UIEngine()
+        engine.processProtocolMessage(
+            """
+            [
+              {"version":"v0.9","createSurface":{"surfaceId":"tour-ctx","catalogId":"net.maiatoday.tagspotter.hybrid"}},
+              {"version":"v0.9","updateDataModel":{"surfaceId":"tour-ctx","path":"/tourTitle","value":"Berlin Tour"}}
+            ]
+            """.trimIndent()
+        )
+        val dataModel = engine.stateManager.getDataModel("tour-ctx")
+        assertNotNull(dataModel)
+        val rawContext = Json.parseToJsonElement(
+            """
+            {
+              "tourTitle": {"path": "/tourTitle"},
+              "waypoints": [
+                {"title": "Stop 1", "latitude": 52.5, "longitude": 13.4},
+                {"title": "Stop 2", "latitude": 52.51, "longitude": 13.41}
+              ]
+            }
+            """.trimIndent()
+        ).jsonObject
+
+        val resolved = resolveKmpActionContext(rawContext, dataModel.createContext())
+        assertNotNull(resolved)
+        assertEquals("Berlin Tour", resolved["tourTitle"]?.jsonPrimitive?.contentOrNull)
+        val waypoints = resolved["waypoints"]?.jsonArray
+        assertNotNull(waypoints)
+        assertEquals(2, waypoints.size)
+        assertEquals("Stop 1", waypoints[0].jsonObject["title"]?.jsonPrimitive?.contentOrNull)
     }
 
     @Test

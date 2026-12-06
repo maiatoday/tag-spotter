@@ -27,7 +27,7 @@ internal val HYBRID_CATALOG_SCHEMA_JSON: String = """
       "properties": {
         "children": { "type": "array", "items": { "type": "string" } },
         "justify": { "type": "string", "enum": ["start", "center", "end", "spaceBetween", "spaceAround", "spaceEvenly"] },
-        "align": { "type": "string", "enum": ["start", "center", "end", "stretch"] }
+        "align": { "type": "string", "enum": ["start", "center", "end"] }
       },
       "required": ["children"]
     },
@@ -37,7 +37,7 @@ internal val HYBRID_CATALOG_SCHEMA_JSON: String = """
       "properties": {
         "children": { "type": "array", "items": { "type": "string" } },
         "justify": { "type": "string", "enum": ["start", "center", "end", "spaceBetween", "spaceAround", "spaceEvenly"] },
-        "align": { "type": "string", "enum": ["start", "center", "end", "stretch"] }
+        "align": { "type": "string", "enum": ["start", "center", "end"] }
       },
       "required": ["children"]
     },
@@ -128,9 +128,10 @@ internal val HYBRID_CATALOG_SCHEMA_JSON: String = """
       "properties": {
         "tourId": { "type": "string", "description": "Unique ID of the tour" },
         "title": { "type": "string", "description": "Tour title" },
-        "subtitle": { "type": "string", "description": "Tour subtitle or neighborhood" },
-        "estimatedDurationMinutes": { "type": "number", "description": "Estimated duration in minutes" },
-        "totalDistanceMeters": { "type": "number", "description": "Total distance in meters" },
+        "tourTitle": { "type": "string", "description": "Alternative tour title" },
+        "description": { "type": "string", "description": "Tour description or neighborhood overview" },
+        "estimatedMinutes": { "type": "number", "description": "Estimated duration in minutes" },
+        "totalDistanceKm": { "type": "number", "description": "Total distance in kilometers" },
         "googleMapsUrl": { "type": "string", "description": "Google Maps walking directions URL" },
         "waypoints": {
           "type": "array",

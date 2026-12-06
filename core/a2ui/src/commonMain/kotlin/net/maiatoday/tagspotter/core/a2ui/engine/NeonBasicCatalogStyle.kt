@@ -138,15 +138,45 @@ fun NeonA2uiChoicePicker(
     displayStyle: String?,
     errorMessage: String?,
     onSelectionChange: (Set<String>) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    filterable: Boolean = false,
+    enabled: Boolean = true
 ) {
     val accent = MaterialTheme.colorScheme.primaryContainer
     val onAccent = MaterialTheme.colorScheme.onPrimaryContainer
+
+    var filterQuery by remember { mutableStateOf("") }
+    val visibleOptions = remember(options, filterable, filterQuery) {
+        if (!filterable || filterQuery.isBlank()) {
+            options
+        } else {
+            val q = filterQuery.trim().lowercase()
+            options.filter { (optLabel, optValue) ->
+                optLabel.lowercase().contains(q) || optValue.lowercase().contains(q)
+            }
+        }
+    }
 
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
+        if (filterable) {
+            OutlinedTextField(
+                value = filterQuery,
+                onValueChange = { filterQuery = it },
+                enabled = enabled,
+                singleLine = true,
+                placeholder = { Text("Filter options...") },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = accent,
+                    unfocusedBorderColor = accent.copy(alpha = 0.5f),
+                    focusedLabelColor = accent
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
         if (displayStyle.equals("chips", ignoreCase = true)) {
             if (!label.isNullOrEmpty()) {
                 Text(
@@ -160,11 +190,13 @@ fun NeonA2uiChoicePicker(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                options.forEach { (optLabel, optValue) ->
+                visibleOptions.forEach { (optLabel, optValue) ->
                     val isSelected = optValue in selectedValues
                     FilterChip(
                         selected = isSelected,
+                        enabled = enabled,
                         onClick = {
+                            if (!enabled) return@FilterChip
                             val updated = if (multipleSelection) {
                                 if (isSelected) selectedValues - optValue else selectedValues + optValue
                             } else {
@@ -178,7 +210,7 @@ fun NeonA2uiChoicePicker(
                             selectedLabelColor = onAccent
                         ),
                         border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
+                            enabled = enabled,
                             selected = isSelected,
                             borderColor = accent.copy(alpha = 0.6f),
                             selectedBorderColor = accent
@@ -188,22 +220,24 @@ fun NeonA2uiChoicePicker(
             }
         } else if (!multipleSelection) {
             var expanded by remember { mutableStateOf(false) }
+            val isExpanded = expanded && enabled
             val selectedLabel = options.firstOrNull { (_, value) -> value in selectedValues }?.first ?: ""
 
             ExposedDropdownMenuBox(
-                expanded = expanded,
-                onExpandedChange = { expanded = !expanded },
+                expanded = isExpanded,
+                onExpandedChange = { if (enabled) expanded = !expanded },
                 modifier = Modifier.fillMaxWidth()
             ) {
                 OutlinedTextField(
                     value = selectedLabel,
                     onValueChange = {},
                     readOnly = true,
+                    enabled = enabled,
                     label = if (!label.isNullOrEmpty()) {
                         { Text(label) }
                     } else null,
                     placeholder = { Text("Select an option") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = isExpanded) },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = accent,
                         unfocusedBorderColor = accent.copy(alpha = 0.5f),
@@ -211,17 +245,20 @@ fun NeonA2uiChoicePicker(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled = enabled)
                 )
                 ExposedDropdownMenu(
-                    expanded = expanded,
+                    expanded = isExpanded,
                     onDismissRequest = { expanded = false }
                 ) {
-                    options.forEach { (optLabel, optValue) ->
+                    visibleOptions.forEach { (optLabel, optValue) ->
                         DropdownMenuItem(
                             text = { Text(optLabel) },
+                            enabled = enabled,
                             onClick = {
-                                onSelectionChange(setOf(optValue))
+                                if (enabled) {
+                                    onSelectionChange(setOf(optValue))
+                                }
                                 expanded = false
                             }
                         )
@@ -236,13 +273,13 @@ fun NeonA2uiChoicePicker(
                     modifier = Modifier.padding(vertical = 2.dp)
                 )
             }
-            options.forEach { (optLabel, optValue) ->
+            visibleOptions.forEach { (optLabel, optValue) ->
                 val isSelected = optValue in selectedValues
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable {
+                        .clickable(enabled = enabled) {
                             val updated = if (isSelected) selectedValues - optValue else selectedValues + optValue
                             onSelectionChange(updated)
                         }
@@ -250,6 +287,7 @@ fun NeonA2uiChoicePicker(
                 ) {
                     Checkbox(
                         checked = isSelected,
+                        enabled = enabled,
                         onCheckedChange = null,
                         colors = CheckboxDefaults.colors(
                             checkedColor = accent,
