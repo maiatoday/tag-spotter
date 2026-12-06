@@ -1,5 +1,6 @@
 package net.maiatoday.tagspotter.core.a2ui
 
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -80,7 +81,61 @@ class KmpA2UIEngineTest {
         val schema = engine.getCatalogSchemaJson()
         assertNotNull(schema)
         assertTrue(schema.isNotBlank())
-        assertTrue(schema.contains("type") || schema.contains("catalogId"))
+        val parsed = Json.parseToJsonElement(schema).jsonObject
+        val components = parsed["components"]?.jsonObject
+        assertNotNull(components)
+        assertTrue(components.containsKey("SpotCard"))
+        assertTrue(components.containsKey("TourCard"))
+        assertTrue(components.containsKey("ArtistBioCard"))
+        assertTrue(components.containsKey("MapPinOverlay"))
+        assertTrue(components.containsKey("Button"))
+        assertTrue(components.containsKey("ChoicePicker"))
+        val functions = parsed["functions"]?.jsonObject
+        assertNotNull(functions)
+        assertTrue(functions.containsKey("focusMap"))
+        assertTrue(functions.containsKey("openSpotDetail"))
+        assertTrue(functions.containsKey("openGoogleMapsRoute"))
+    }
+
+    @Test
+    fun testKmpHybridCatalogRegistersNeonOverridesAndCustomComponents() {
+        val engine = KmpA2UIEngine()
+        val catalog = engine.catalog
+        for (name in listOf("Card", "Button", "Column", "Row", "ChoicePicker", "SpotCard", "TourCard", "ArtistBioCard", "MapPinOverlay")) {
+            assertNotNull(catalog[name], "Expected catalog item '$name' to be registered")
+        }
+    }
+
+    @Test
+    fun testFunctionCallActionNormalizationForLocalNavigation() {
+        val engine = KmpA2UIEngine()
+        val payload = """
+            [
+              {"version":"v0.9","createSurface":{"surfaceId":"nav-1","catalogId":"net.maiatoday.tagspotter.hybrid"}},
+              {"version":"v0.9","updateComponents":{"surfaceId":"nav-1","components":[
+                {"id":"root","type":"Column","properties":{"children":["btn_map","btn_detail","btn_route"]}},
+                {"id":"btn_map","type":"Button","properties":{"variant":"primary","child":"lbl","action":{"functionCall":{"call":"focusMap","args":{"latitude":52.5,"longitude":13.4,"title":"Berlin"}}}}},
+                {"id":"btn_detail","type":"Button","properties":{"variant":"default","child":"lbl","action":{"functionCall":{"call":"openSpotDetail","args":{"spotId":"spot-42"}}}}},
+                {"id":"btn_route","type":"Button","properties":{"variant":"borderless","child":"lbl","action":{"functionCall":{"call":"openGoogleMapsRoute","args":{"url":"https://maps.google.com/?q=52.5,13.4","tourTitle":"Tour"}}}}},
+                {"id":"lbl","type":"Text","properties":{"text":"Go"}}
+              ]}}
+            ]
+        """.trimIndent()
+        assertEquals(listOf("nav-1"), engine.processProtocolMessage(payload))
+        val surface = engine.stateManager.getSurface("nav-1")
+        assertNotNull(surface)
+        assertEquals(
+            "view_on_map",
+            surface.components["btn_map"]?.widgetData?.get("action")?.jsonObject?.get("event")?.jsonObject?.get("name")?.jsonPrimitive?.contentOrNull
+        )
+        assertEquals(
+            "open_spot_detail",
+            surface.components["btn_detail"]?.widgetData?.get("action")?.jsonObject?.get("event")?.jsonObject?.get("name")?.jsonPrimitive?.contentOrNull
+        )
+        assertEquals(
+            "open_tour_in_google_maps",
+            surface.components["btn_route"]?.widgetData?.get("action")?.jsonObject?.get("event")?.jsonObject?.get("name")?.jsonPrimitive?.contentOrNull
+        )
     }
 
     @Test
@@ -153,26 +208,25 @@ class KmpA2UIEngineTest {
         assertNotNull(normalizedOptions)
         assertEquals("opt-1", normalizedOptions[0].jsonObject["value"]?.jsonPrimitive?.contentOrNull)
 
-        // 5. Voting (Basic Catalog + legacy clientEvent normalization)
-        val votingJson = """
+        // 5. Legacy clientEvent & variant casing normalization
+        val legacyEventJson = """
             [
-              {"version":"v0.9","createSurface":{"surfaceId":"vote-1","catalogId":"net.maiatoday.tagspotter.hybrid"}},
-              {"version":"v0.9","updateComponents":{"surfaceId":"vote-1","components":[
+              {"version":"v0.9","createSurface":{"surfaceId":"legacy-1","catalogId":"net.maiatoday.tagspotter.hybrid"}},
+              {"version":"v0.9","updateComponents":{"surfaceId":"legacy-1","components":[
                 {"id":"root","type":"Card","properties":{"child":"col1"}},
-                {"id":"col1","type":"Column","properties":{"children":["v_title","v_picker","v_btn"]}},
-                {"id":"v_title","type":"Text","properties":{"text":"Preserve Wall","variant":"Body"}},
-                {"id":"v_picker","type":"ChoicePicker","properties":{"options":[{"value":"preserve","label":"Seal it"}],"value":{"path":"/selectedOption"}}},
-                {"id":"v_btn","type":"Button","properties":{"child":"v_label","action":{"functionCall":{"call":"clientEvent","args":{"name":"vote_option","pollId":"p1","selectedOption":{"path":"/selectedOption"}}}}}},
-                {"id":"v_label","type":"Text","properties":{"text":"Vote"}}
+                {"id":"col1","type":"Column","properties":{"children":["l_title","l_btn"]}},
+                {"id":"l_title","type":"Text","properties":{"text":"Submit Feedback","variant":"Body"}},
+                {"id":"l_btn","type":"Button","properties":{"child":"l_label","action":{"functionCall":{"call":"clientEvent","args":{"name":"answer_quiz","quizId":"q1","selectedOption":{"path":"/selectedOption"}}}}}},
+                {"id":"l_label","type":"Text","properties":{"text":"Submit"}}
               ]}}
             ]
         """.trimIndent()
-        assertEquals(listOf("vote-1"), engine.processProtocolMessage(votingJson))
-        val voteSurface = engine.stateManager.getSurface("vote-1")
-        assertNotNull(voteSurface)
-        assertEquals("body", voteSurface.components["v_title"]?.widgetData?.get("variant")?.jsonPrimitive?.contentOrNull)
-        val voteAction = voteSurface.components["v_btn"]?.widgetData?.get("action")?.jsonObject
-        assertEquals("vote_option", voteAction?.get("event")?.jsonObject?.get("name")?.jsonPrimitive?.contentOrNull)
+        assertEquals(listOf("legacy-1"), engine.processProtocolMessage(legacyEventJson))
+        val legacySurface = engine.stateManager.getSurface("legacy-1")
+        assertNotNull(legacySurface)
+        assertEquals("body", legacySurface.components["l_title"]?.widgetData?.get("variant")?.jsonPrimitive?.contentOrNull)
+        val legacyAction = legacySurface.components["l_btn"]?.widgetData?.get("action")?.jsonObject
+        assertEquals("answer_quiz", legacyAction?.get("event")?.jsonObject?.get("name")?.jsonPrimitive?.contentOrNull)
 
         // 6. MapPinOverlay + MapPinOverlayWidget alias normalization
         val mapAliasJson = """

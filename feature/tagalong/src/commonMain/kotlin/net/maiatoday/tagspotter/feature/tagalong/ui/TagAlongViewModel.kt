@@ -988,21 +988,6 @@ class TagAlongViewModel(
                     appendLocalAgentFeedback(feedbackText)
                 }
             }
-            is A2UIAction.VoteOption -> {
-                if (resolveRunner() != null) {
-                    forwardClientEventToRunner(
-                        eventName = "vote_option",
-                        surfaceId = null,
-                        context = mapOf(
-                            "pollId" to action.pollId,
-                            "optionId" to action.optionId
-                        )
-                    )
-                } else {
-                    val voteText = "🗳️ Vote recorded for '${action.optionId}'! Thanks for curating the city's street art."
-                    appendLocalAgentFeedback(voteText)
-                }
-            }
             is A2UIAction.Retry -> {
                 val retryText = "🔄 Retrying card render..."
                 val agentMsg = TagAlongMessage(
@@ -1368,10 +1353,6 @@ class TagAlongViewModel(
                                         "🎯 Quiz answer submitted!"
                                     }
                                     appendLocalAgentFeedback(msg)
-                                }
-                                "vote_option", "cast_vote" -> {
-                                    val selected = (action.context["selectedOption"] ?: action.context["optionId"])?.toString() ?: "your choice"
-                                    appendLocalAgentFeedback("🗳️ Vote recorded for '$selected'! Thanks for curating the city's street art.")
                                 }
                             }
                         }

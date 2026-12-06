@@ -1,11 +1,33 @@
 package net.maiatoday.tagspotter.core.a2ui.engine
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import com.contextable.a2ui4k.catalog.CoreCatalogItems
+import com.contextable.a2ui4k.function.FunctionEvaluator
+import com.contextable.a2ui4k.model.Accessibility
 import com.contextable.a2ui4k.model.ActionEvent
 import com.contextable.a2ui4k.model.Catalog
 import com.contextable.a2ui4k.model.CatalogItem
+import com.contextable.a2ui4k.model.CheckRule
+import com.contextable.a2ui4k.model.ChildrenReference
+import com.contextable.a2ui4k.model.DataChangeEvent
 import com.contextable.a2ui4k.model.DataContext
+import com.contextable.a2ui4k.model.DataReferenceParser
+import com.contextable.a2ui4k.model.LiteralString
+import com.contextable.a2ui4k.model.PathString
+import com.contextable.a2ui4k.render.LocalUiDefinition
+import kotlin.time.Clock
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -351,13 +373,292 @@ fun createKmpHybridCatalog(): Catalog {
         }
     )
 
+    val neonCardItem = CatalogItem(
+        name = "Card",
+        compose = { _, data, buildChild, _, _ ->
+            val childId = DataReferenceParser.parseComponentRef(data["child"])?.componentId
+            NeonA2uiCard {
+                if (childId != null) {
+                    buildChild(childId)
+                }
+            }
+        }
+    )
+
+    val neonButtonItem = CatalogItem(
+        name = "Button",
+        compose = { componentId, data, buildChild, dataContext, onEvent ->
+            val childId = when (val ref = DataReferenceParser.parseString(data["child"])) {
+                is LiteralString -> ref.value
+                is PathString -> dataContext.getString(ref.path)
+                else -> null
+            }
+            val labelText = when (val ref = DataReferenceParser.parseString(data["label"])) {
+                is LiteralString -> ref.value
+                is PathString -> dataContext.getString(ref.path)
+                else -> null
+            }
+            val variantRef = DataReferenceParser.parseString(data["variant"])
+                ?: DataReferenceParser.parseString(data["usageHint"])
+            val variantStr = when (variantRef) {
+                is LiteralString -> variantRef.value
+                is PathString -> dataContext.getString(variantRef.path)
+                else -> null
+            }
+            val variant = when (variantStr?.lowercase()) {
+                "primary" -> NeonButtonVariant.PRIMARY
+                "borderless" -> NeonButtonVariant.BORDERLESS
+                else -> NeonButtonVariant.SECONDARY
+            }
+
+            val actionElement = data["action"] as? JsonObject
+            val eventData = actionElement?.get("event") as? JsonObject
+            val functionCall = actionElement?.get("functionCall") as? JsonObject
+
+            val rules = CheckRule.fromJsonArray(data["checks"])
+            val checkFailures = CheckRule.evaluateAll(rules, dataContext)
+            val enabled = checkFailures.isEmpty()
+
+            val uiDefinition = LocalUiDefinition.current
+            val surfaceId = uiDefinition?.surfaceId ?: "default"
+            val a11yLabel = Accessibility.fromJson(data["accessibility"])?.resolveLabel(dataContext)
+
+            val onClick: () -> Unit = handler@{
+                if (functionCall != null) {
+                    val call = functionCall["call"]?.jsonPrimitive?.contentOrNull ?: return@handler
+                    val args = functionCall["args"] as? JsonObject
+                    FunctionEvaluator.evaluate(call, args, dataContext)
+                    return@handler
+                }
+                val actionName = eventData?.get("name")?.jsonPrimitive?.contentOrNull ?: "click"
+                val contextObject = eventData?.get("context") as? JsonObject
+                val resolvedContext = resolveKmpActionContext(contextObject, dataContext)
+                @OptIn(kotlin.time.ExperimentalTime::class)
+                val timestamp = Clock.System.now().toString()
+                onEvent(
+                    ActionEvent(
+                        name = actionName,
+                        surfaceId = surfaceId,
+                        sourceComponentId = componentId,
+                        timestamp = timestamp,
+                        context = resolvedContext
+                    )
+                )
+            }
+
+            Column {
+                NeonA2uiButton(
+                    variant = variant,
+                    enabled = enabled,
+                    onClick = onClick
+                ) {
+                    when {
+                        childId != null -> buildChild(childId)
+                        labelText != null -> Text(labelText)
+                        a11yLabel != null -> Text(a11yLabel)
+                        else -> Text("Button")
+                    }
+                }
+                checkFailures.firstOrNull()?.let { failure ->
+                    Text(
+                        text = failure,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        }
+    )
+
+    val neonColumnItem = CatalogItem(
+        name = "Column",
+        compose = { _, data, buildChild, dataContext, _ ->
+            val children = (DataReferenceParser.parseChildren(data["children"]) as? ChildrenReference.ExplicitList)
+                ?.componentIds ?: emptyList()
+            val justifyRef = DataReferenceParser.parseString(data["justify"])
+                ?: DataReferenceParser.parseString(data["distribution"])
+            val justify = when (justifyRef) {
+                is LiteralString -> justifyRef.value
+                is PathString -> dataContext.getString(justifyRef.path)
+                else -> null
+            }
+            val alignRef = DataReferenceParser.parseString(data["align"])
+                ?: DataReferenceParser.parseString(data["alignment"])
+            val align = when (alignRef) {
+                is LiteralString -> alignRef.value
+                is PathString -> dataContext.getString(alignRef.path)
+                else -> null
+            }
+            val verticalArrangement = when (justify?.lowercase()) {
+                "center" -> Arrangement.spacedBy(NEON_A2UI_DEFAULT_SPACING, Alignment.CenterVertically)
+                "end" -> Arrangement.spacedBy(NEON_A2UI_DEFAULT_SPACING, Alignment.Bottom)
+                "spacebetween" -> Arrangement.SpaceBetween
+                "spacearound" -> Arrangement.SpaceAround
+                "spaceevenly" -> Arrangement.SpaceEvenly
+                else -> Arrangement.spacedBy(NEON_A2UI_DEFAULT_SPACING)
+            }
+            val horizontalAlignment = when (align?.lowercase()) {
+                "center" -> Alignment.CenterHorizontally
+                "end" -> Alignment.End
+                else -> Alignment.Start
+            }
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = verticalArrangement,
+                horizontalAlignment = horizontalAlignment
+            ) {
+                children.forEach { childId -> buildChild(childId) }
+            }
+        }
+    )
+
+    val neonRowItem = CatalogItem(
+        name = "Row",
+        compose = { _, data, buildChild, dataContext, _ ->
+            val children = (DataReferenceParser.parseChildren(data["children"]) as? ChildrenReference.ExplicitList)
+                ?.componentIds ?: emptyList()
+            val justifyRef = DataReferenceParser.parseString(data["justify"])
+                ?: DataReferenceParser.parseString(data["distribution"])
+            val justify = when (justifyRef) {
+                is LiteralString -> justifyRef.value
+                is PathString -> dataContext.getString(justifyRef.path)
+                else -> null
+            }
+            val alignRef = DataReferenceParser.parseString(data["align"])
+                ?: DataReferenceParser.parseString(data["alignment"])
+            val align = when (alignRef) {
+                is LiteralString -> alignRef.value
+                is PathString -> dataContext.getString(alignRef.path)
+                else -> null
+            }
+            val horizontalArrangement = when (justify?.lowercase()) {
+                "center" -> Arrangement.spacedBy(NEON_A2UI_DEFAULT_SPACING, Alignment.CenterHorizontally)
+                "end" -> Arrangement.spacedBy(NEON_A2UI_DEFAULT_SPACING, Alignment.End)
+                "spacebetween" -> Arrangement.SpaceBetween
+                "spacearound" -> Arrangement.SpaceAround
+                "spaceevenly" -> Arrangement.SpaceEvenly
+                else -> Arrangement.spacedBy(NEON_A2UI_DEFAULT_SPACING)
+            }
+            val verticalAlignment = when (align?.lowercase()) {
+                "center" -> Alignment.CenterVertically
+                "end" -> Alignment.Bottom
+                else -> Alignment.Top
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = horizontalArrangement,
+                verticalAlignment = verticalAlignment
+            ) {
+                children.forEach { childId -> buildChild(childId) }
+            }
+        }
+    )
+
+    val neonChoicePickerItem = CatalogItem(
+        name = "ChoicePicker",
+        compose = { _, data, _, dataContext, onEvent ->
+            val uiDefinition = LocalUiDefinition.current
+            val surfaceId = uiDefinition?.surfaceId ?: "default"
+
+            val groupLabel = when (val ref = DataReferenceParser.parseString(data["label"])) {
+                is LiteralString -> ref.value
+                is PathString -> dataContext.getString(ref.path)
+                else -> null
+            }
+            val variant = data["variant"]?.jsonPrimitive?.contentOrNull
+            // Default to mutuallyExclusive (single-select) to match A2UI v0.9 & Jetpack A2UI
+            val multipleSelection = variant.equals("multipleSelection", ignoreCase = true)
+            val displayStyle = data["displayStyle"]?.jsonPrimitive?.contentOrNull
+
+            val options = (data["options"] as? JsonArray)?.mapNotNull { optElement ->
+                val optObj = optElement as? JsonObject ?: return@mapNotNull null
+                val labelResolved = when (val ref = DataReferenceParser.parseString(optObj["label"])) {
+                    is LiteralString -> ref.value
+                    is PathString -> dataContext.getString(ref.path)
+                    else -> null
+                } ?: return@mapNotNull null
+                val optValue = optObj["value"]?.jsonPrimitive?.contentOrNull ?: labelResolved
+                labelResolved to optValue
+            } ?: emptyList()
+
+            val valueElement = data["value"]
+            val valuePath = (valueElement as? JsonObject)?.get("path")?.jsonPrimitive?.contentOrNull
+            val selections = when {
+                valuePath != null -> {
+                    dataContext.getStringList(valuePath)
+                        ?: dataContext.getString(valuePath)?.let { listOf(it) }
+                        ?: emptyList()
+                }
+                valueElement is JsonArray -> valueElement.mapNotNull { it.jsonPrimitive.contentOrNull }
+                valueElement is JsonPrimitive && valueElement.isString -> listOf(valueElement.content)
+                else -> emptyList()
+            }
+
+            var selectedValues by remember(selections) { mutableStateOf(selections.toSet()) }
+            val rules = CheckRule.fromJsonArray(data["checks"])
+            val checkFailures = CheckRule.evaluateAll(rules, dataContext)
+
+            NeonA2uiChoicePicker(
+                label = groupLabel,
+                options = options,
+                selectedValues = selectedValues,
+                multipleSelection = multipleSelection,
+                displayStyle = displayStyle,
+                errorMessage = checkFailures.firstOrNull(),
+                onSelectionChange = { updated ->
+                    selectedValues = updated
+                    if (valuePath != null) {
+                        dataContext.update(valuePath, updated.toList())
+                        onEvent(
+                            DataChangeEvent(
+                                surfaceId = surfaceId,
+                                path = valuePath,
+                                value = updated.joinToString(","),
+                                jsonValue = JsonArray(updated.map { JsonPrimitive(it) })
+                            )
+                        )
+                    }
+                }
+            )
+        }
+    )
+
     return coreCatalog + Catalog.of(
         NEON_HYBRID_CATALOG_ID,
+        neonCardItem,
+        neonButtonItem,
+        neonColumnItem,
+        neonRowItem,
+        neonChoicePickerItem,
         spotCardItem,
         tourCardItem,
         artistBioCardItem,
         mapPinOverlayItem
     )
+}
+
+private fun resolveKmpActionContext(contextObject: JsonObject?, dataContext: DataContext): JsonObject? {
+    if (contextObject == null || contextObject.isEmpty()) return null
+    val resolved = mutableMapOf<String, JsonElement>()
+    for ((key, value) in contextObject) {
+        val resolvedValue: JsonElement? = when {
+            value is JsonObject && value.containsKey("path") -> {
+                val path = value["path"]?.jsonPrimitive?.contentOrNull ?: ""
+                dataContext.get(path)
+            }
+            value is JsonObject && value.containsKey("call") -> {
+                val call = value["call"]?.jsonPrimitive?.contentOrNull
+                val args = value["args"] as? JsonObject
+                if (call != null) FunctionEvaluator.evaluate(call, args, dataContext) else null
+            }
+            value is JsonPrimitive -> value
+            else -> null
+        }
+        if (resolvedValue != null) {
+            resolved[key] = resolvedValue
+        }
+    }
+    return if (resolved.isNotEmpty()) JsonObject(resolved) else null
 }
 
 private fun JsonElement?.asString(dataContext: DataContext): String? = when (this) {

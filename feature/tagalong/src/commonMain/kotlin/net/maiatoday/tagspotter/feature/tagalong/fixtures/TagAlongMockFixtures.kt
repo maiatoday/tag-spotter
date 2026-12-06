@@ -239,6 +239,7 @@ object TagAlongMockFixtures {
                   "id": "picker",
                   "type": "ChoicePicker",
                   "properties": {
+                    "variant": "mutuallyExclusive",
                     "options": [
                       {"value": "opt-1", "label": "Paper wrinkling and layered adhesion edges"},
                       {"value": "opt-2", "label": "Overspray halo and crisp masking tape marks"},
@@ -251,6 +252,7 @@ object TagAlongMockFixtures {
                   "id": "submit_btn",
                   "type": "Button",
                   "properties": {
+                    "variant": "primary",
                     "child": "btn_label",
                     "action": {
                       "event": {
@@ -268,91 +270,6 @@ object TagAlongMockFixtures {
                   "type": "Text",
                   "properties": {
                     "text": "Submit Answer"
-                  }
-                }
-              ]
-            }
-          }
-        ]
-    """.trimIndent()
-
-    val VOTING_SAMPLE_JSON = """
-        [
-          {
-            "version": "v0.9",
-            "createSurface": {
-              "surfaceId": "voting-surface-1",
-              "catalogId": "net.maiatoday.tagspotter.hybrid"
-            }
-          },
-          {
-            "version": "v0.9",
-            "updateComponents": {
-              "surfaceId": "voting-surface-1",
-              "components": [
-                {
-                  "id": "root",
-                  "type": "Card",
-                  "properties": {
-                    "child": "col1"
-                  }
-                },
-                {
-                  "id": "col1",
-                  "type": "Column",
-                  "properties": {
-                    "children": ["v_title", "v_desc", "v_picker", "v_btn"]
-                  }
-                },
-                {
-                  "id": "v_title",
-                  "type": "Text",
-                  "properties": {
-                    "text": "Community Wall Preservation",
-                    "variant": "h3"
-                  }
-                },
-                {
-                  "id": "v_desc",
-                  "type": "Text",
-                  "properties": {
-                    "text": "Should the RAW-Gelände 'Phoenix Wall' be sealed with anti-graffiti clearcoat or kept open for fresh tags?",
-                    "variant": "body"
-                  }
-                },
-                {
-                  "id": "v_picker",
-                  "type": "ChoicePicker",
-                  "properties": {
-                    "options": [
-                      {"value": "preserve", "label": "Preserve Phoenix Wall (Seal it)"},
-                      {"value": "keep-open", "label": "Keep it Open (Freedom to repaint)"},
-                      {"value": "community-vote", "label": "Host a local artist jam instead"}
-                    ],
-                    "value": {"path": "/selectedOption"}
-                  }
-                },
-                {
-                  "id": "v_btn",
-                  "type": "Button",
-                  "properties": {
-                    "child": "v_btn_label",
-                    "action": {
-                      "event": {
-                        "name": "vote_option",
-                        "context": {
-                          "pollId": "poll-wall-curation-01",
-                          "selectedOption": {"path": "/selectedOption"}
-                        }
-                      }
-                    }
-                  }
-                },
-                {
-                  "id": "v_btn_label",
-                  "type": "Text",
-                  "properties": {
-                    "text": "Vote Now (307 votes)"
                   }
                 }
               ]
@@ -446,7 +363,6 @@ object TagAlongMockFixtures {
         "Walking Tour" to TOUR_SAMPLE_JSON,
         "Artist Bio" to ARTIST_BIO_JSON,
         "Style Quiz" to QUIZ_SAMPLE_JSON,
-        "Community Vote" to VOTING_SAMPLE_JSON,
         "Map Overlay" to MAP_OVERLAY_JSON,
         "Malformed (Fallback)" to MALFORMED_JSON
     )

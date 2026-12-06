@@ -50,7 +50,7 @@ turbine = "1.2.1"
 guava = "33.6.0-android"
 kotlinxSerializationJson = "1.11.0"
 adk = "0.2.0"
-a2ui = "1.0.0-alpha02"
+a2ui = "1.0.0-alpha03"
 
 
 

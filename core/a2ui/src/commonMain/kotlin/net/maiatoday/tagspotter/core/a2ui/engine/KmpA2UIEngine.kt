@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import com.contextable.a2ui4k.agent.A2UiRenderTool
 import com.contextable.a2ui4k.data.DataModel
 import com.contextable.a2ui4k.model.ActionEvent
 import com.contextable.a2ui4k.model.ClientError
@@ -55,13 +54,7 @@ class KmpA2UIEngine : A2UIRendererEngine {
         coerceInputValues = true
     }
 
-    override fun getCatalogSchemaJson(): String {
-        return try {
-            A2UiRenderTool(stateManager, catalog.id ?: "net.maiatoday.tagspotter.hybrid").parameters.toString()
-        } catch (_: Exception) {
-            """{"type":"object","catalogId":"${catalog.id ?: "net.maiatoday.tagspotter.hybrid"}"}"""
-        }
-    }
+    override fun getCatalogSchemaJson(): String = HYBRID_CATALOG_SCHEMA_JSON
 
     override fun clearSurfaces() {
         stateManager.clear()
@@ -421,11 +414,6 @@ class KmpA2UIEngine : A2UIRendererEngine {
                         val optionId = extractOptionId(ctx["optionId"] ?: ctx["selectedOption"])
                         val isCorrect = ctx["isCorrect"]?.jsonPrimitive?.booleanOrNull ?: false
                         A2UIAction.AnswerQuiz(quizId, optionId, isCorrect)
-                    }
-                    "vote_option" -> {
-                        val pollId = ctx["pollId"]?.jsonPrimitive?.contentOrNull ?: ""
-                        val optionId = extractOptionId(ctx["optionId"] ?: ctx["selectedOption"])
-                        A2UIAction.VoteOption(pollId, optionId)
                     }
                     else -> {
                         val map = mutableMapOf<String, Any?>()
