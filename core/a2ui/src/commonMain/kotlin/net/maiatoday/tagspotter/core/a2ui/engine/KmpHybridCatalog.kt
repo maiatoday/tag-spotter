@@ -502,8 +502,11 @@ fun createKmpHybridCatalog(): Catalog {
                 "end" -> Alignment.End
                 else -> Alignment.Start
             }
+            val needsFullWidth = justify?.lowercase() in listOf(
+                "spacebetween", "spacearound", "spaceevenly"
+            )
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = if (needsFullWidth) Modifier.fillMaxWidth() else Modifier,
                 verticalArrangement = verticalArrangement,
                 horizontalAlignment = horizontalAlignment
             ) {
@@ -544,8 +547,11 @@ fun createKmpHybridCatalog(): Catalog {
                 "end" -> Alignment.Bottom
                 else -> Alignment.Top
             }
+            val needsFullWidth = justify?.lowercase() in listOf(
+                "spacebetween", "spacearound", "spaceevenly"
+            )
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = if (needsFullWidth) Modifier.fillMaxWidth() else Modifier,
                 horizontalArrangement = horizontalArrangement,
                 verticalAlignment = verticalAlignment
             ) {
@@ -569,6 +575,7 @@ fun createKmpHybridCatalog(): Catalog {
             // Default to mutuallyExclusive (single-select) to match A2UI v0.9 & Jetpack A2UI
             val multipleSelection = variant.equals("multipleSelection", ignoreCase = true)
             val displayStyle = data["displayStyle"]?.jsonPrimitive?.contentOrNull
+            val filterable = data["filterable"]?.jsonPrimitive?.booleanOrNull ?: false
 
             val options = (data["options"] as? JsonArray)?.mapNotNull { optElement ->
                 val optObj = optElement as? JsonObject ?: return@mapNotNull null
@@ -604,6 +611,7 @@ fun createKmpHybridCatalog(): Catalog {
                 selectedValues = selectedValues,
                 multipleSelection = multipleSelection,
                 displayStyle = displayStyle,
+                filterable = filterable,
                 errorMessage = checkFailures.firstOrNull(),
                 onSelectionChange = { updated ->
                     selectedValues = updated
@@ -637,28 +645,49 @@ fun createKmpHybridCatalog(): Catalog {
     )
 }
 
-private fun resolveKmpActionContext(contextObject: JsonObject?, dataContext: DataContext): JsonObject? {
+internal fun resolveKmpActionContext(contextObject: JsonObject?, dataContext: DataContext): JsonObject? {
     if (contextObject == null || contextObject.isEmpty()) return null
     val resolved = mutableMapOf<String, JsonElement>()
     for ((key, value) in contextObject) {
-        val resolvedValue: JsonElement? = when {
-            value is JsonObject && value.containsKey("path") -> {
-                val path = value["path"]?.jsonPrimitive?.contentOrNull ?: ""
-                dataContext.get(path)
-            }
-            value is JsonObject && value.containsKey("call") -> {
-                val call = value["call"]?.jsonPrimitive?.contentOrNull
-                val args = value["args"] as? JsonObject
-                if (call != null) FunctionEvaluator.evaluate(call, args, dataContext) else null
-            }
-            value is JsonPrimitive -> value
-            else -> null
-        }
+        val resolvedValue = resolveKmpActionElement(value, dataContext)
         if (resolvedValue != null) {
             resolved[key] = resolvedValue
         }
     }
     return if (resolved.isNotEmpty()) JsonObject(resolved) else null
+}
+
+/**
+ * Recursively resolves action context values:
+ * - `{"path": "..."}` → resolved from [dataContext]
+ * - `{"call": "...", "args": ...}` → evaluated via [FunctionEvaluator]
+ * - [JsonPrimitive] → preserved verbatim
+ * - [JsonArray] → each element resolved recursively (preserving literal arrays such as `waypoints`)
+ * - Other [JsonObject] → each entry resolved recursively
+ */
+private fun resolveKmpActionElement(value: JsonElement, dataContext: DataContext): JsonElement? = when {
+    value is JsonObject && value.containsKey("path") -> {
+        val path = value["path"]?.jsonPrimitive?.contentOrNull ?: ""
+        dataContext.get(path)
+    }
+    value is JsonObject && value.containsKey("call") -> {
+        val call = value["call"]?.jsonPrimitive?.contentOrNull
+        val args = value["args"] as? JsonObject
+        if (call != null) FunctionEvaluator.evaluate(call, args, dataContext) else null
+    }
+    value is JsonPrimitive -> value
+    value is JsonArray -> JsonArray(value.mapNotNull { resolveKmpActionElement(it, dataContext) })
+    value is JsonObject -> {
+        val entries = mutableMapOf<String, JsonElement>()
+        for ((k, v) in value) {
+            val resolvedEntry = resolveKmpActionElement(v, dataContext)
+            if (resolvedEntry != null) {
+                entries[k] = resolvedEntry
+            }
+        }
+        JsonObject(entries)
+    }
+    else -> null
 }
 
 private fun JsonElement?.asString(dataContext: DataContext): String? = when (this) {
