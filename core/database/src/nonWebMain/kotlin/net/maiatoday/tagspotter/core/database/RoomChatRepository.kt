@@ -8,7 +8,7 @@ class RoomChatRepository(
 ) : ChatRepository {
 
     override suspend fun createOrUpdateSession(session: ChatSession) {
-        chatDao.insertSession(
+        chatDao.upsertSession(
             ChatSessionEntity(
                 sessionId = session.sessionId,
                 title = session.title,

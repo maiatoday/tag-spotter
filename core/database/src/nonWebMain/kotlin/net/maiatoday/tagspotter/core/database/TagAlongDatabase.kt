@@ -14,6 +14,7 @@ import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.RoomDatabaseConstructor
 import androidx.room.Update
+import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "chat_sessions")
@@ -48,8 +49,8 @@ data class ChatMessageEntity(
 
 @Dao
 interface ChatDao {
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertSession(session: ChatSessionEntity)
+    @Upsert
+    suspend fun upsertSession(session: ChatSessionEntity)
 
     @Update
     suspend fun updateSession(session: ChatSessionEntity)
@@ -66,10 +67,10 @@ interface ChatDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMessage(message: ChatMessageEntity): Long
 
-    @Query("SELECT * FROM chat_messages WHERE sessionId = :sessionId ORDER BY timestamp ASC")
+    @Query("SELECT * FROM chat_messages WHERE sessionId = :sessionId ORDER BY timestamp ASC, id ASC")
     fun getMessagesForSession(sessionId: String): Flow<List<ChatMessageEntity>>
 
-    @Query("SELECT * FROM chat_messages WHERE sessionId = :sessionId ORDER BY timestamp ASC")
+    @Query("SELECT * FROM chat_messages WHERE sessionId = :sessionId ORDER BY timestamp ASC, id ASC")
     suspend fun getMessagesListForSession(sessionId: String): List<ChatMessageEntity>
 
     @Query("DELETE FROM chat_messages WHERE sessionId = :sessionId")
