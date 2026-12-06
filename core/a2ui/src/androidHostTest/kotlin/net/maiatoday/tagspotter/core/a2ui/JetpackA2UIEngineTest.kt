@@ -139,20 +139,6 @@ class JetpackA2UIEngineTest {
                       ]}}
                     ]
                 """.trimIndent(),
-                "voting-surface-1" to """
-                    [
-                      {"version":"v0.9","createSurface":{"surfaceId":"voting-surface-1","catalogId":"net.maiatoday.tagspotter.hybrid"}},
-                      {"version":"v0.9","updateComponents":{"surfaceId":"voting-surface-1","components":[
-                        {"id":"root","type":"Card","properties":{"child":"col1"}},
-                        {"id":"col1","type":"Column","properties":{"children":["v_title","v_desc","v_picker","v_btn"]}},
-                        {"id":"v_title","type":"Text","properties":{"text":"Community Wall Preservation","variant":"H3"}},
-                        {"id":"v_desc","type":"Text","properties":{"text":"Should the Phoenix Wall be sealed?","variant":"Body"}},
-                        {"id":"v_picker","type":"ChoicePicker","properties":{"options":[{"id":"preserve","label":"Seal it"},{"id":"keep-open","label":"Keep open"}],"value":{"path":"/selectedOption"}}},
-                        {"id":"v_btn","type":"Button","properties":{"child":"v_btn_label","action":{"functionCall":{"call":"clientEvent","args":{"name":"vote_option","pollId":"poll-wall-curation-01","selectedOption":{"path":"/selectedOption"}}}}}},
-                        {"id":"v_btn_label","type":"Text","properties":{"text":"Vote Now"}}
-                      ]}}
-                    ]
-                """.trimIndent(),
                 "map-surface-1" to """
                     [
                       {"version":"v0.9","createSurface":{"surfaceId":"map-surface-1","catalogId":"net.maiatoday.tagspotter.hybrid"}},

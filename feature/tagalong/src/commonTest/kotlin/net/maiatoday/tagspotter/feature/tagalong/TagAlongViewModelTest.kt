@@ -362,16 +362,6 @@ class TagAlongViewModelTest {
         advanceUntilIdle()
         assertEquals(countBeforeQuiz + 1, viewModel.uiState.value.messages.size)
         assertTrue(viewModel.uiState.value.messages.last().text!!.contains("Spot on!"))
-
-        // 5. VoteOption action
-        viewModel.handleAction(
-            A2UIAction.VoteOption(
-                pollId = "poll-1",
-                optionId = "preserve"
-            )
-        )
-        advanceUntilIdle()
-        assertTrue(viewModel.uiState.value.messages.last().text!!.contains("Vote recorded"))
     }
 
     @Test
@@ -1382,13 +1372,7 @@ class TagAlongViewModelTest {
         )
         advanceUntilIdle()
 
-        // 2. VoteOption
-        viewModel.handleAction(
-            A2UIAction.VoteOption(pollId = "poll-1", optionId = "opt-preserve")
-        )
-        advanceUntilIdle()
-
-        // 3. Conversational ClientEvent (e.g., submit_quiz / save_draft_spot)
+        // 2. Conversational ClientEvent (e.g., submit_quiz / save_draft_spot)
         viewModel.handleAction(
             A2UIAction.ClientEvent(
                 name = "save_draft_spot",
@@ -1402,14 +1386,13 @@ class TagAlongViewModelTest {
         val finalUserCount = viewModel.uiState.value.messages.count { it.sender == TagAlongSender.USER }
         assertEquals(initialUserCount, finalUserCount, "Client events should not add raw JSON user chat bubbles")
 
-        // All 3 events were forwarded to the ADK Runner
-        assertEquals(3, capturedPrompts.size)
+        // Both events were forwarded to the ADK Runner
+        assertEquals(2, capturedPrompts.size)
         assertTrue(capturedPrompts[0].contains("answer_quiz") && capturedPrompts[0].contains("wildstyle"))
-        assertTrue(capturedPrompts[1].contains("vote_option") && capturedPrompts[1].contains("opt-preserve"))
-        assertTrue(capturedPrompts[2].contains("save_draft_spot") && capturedPrompts[2].contains("Alley Dragon"))
+        assertTrue(capturedPrompts[1].contains("save_draft_spot") && capturedPrompts[1].contains("Alley Dragon"))
 
         // Returned updateDataModel envelopes were processed by the engine
-        assertEquals(3, processedPayloads.size)
+        assertEquals(2, processedPayloads.size)
         assertTrue(processedPayloads.all { it.contains("updateDataModel") })
         assertEquals("Nice job!", viewModel.uiState.value.messages.last().text)
     }

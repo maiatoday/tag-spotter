@@ -64,18 +64,6 @@ class TagAlongMockFixturesTest {
     }
 
     @Test
-    fun testVotingSampleFixture() {
-        val engine = KmpA2UIEngine()
-        val surfaces = engine.processProtocolMessage(TagAlongMockFixtures.VOTING_SAMPLE_JSON)
-        assertEquals(listOf("voting-surface-1"), surfaces)
-        val surface = engine.stateManager.getSurface("voting-surface-1")
-        assertNotNull(surface)
-        assertTrue(surface.components.containsKey("root"))
-        assertTrue(surface.components.containsKey("v_picker"))
-        assertTrue(surface.components.containsKey("v_btn"))
-    }
-
-    @Test
     fun testMapOverlayFixture() {
         val engine = KmpA2UIEngine()
         val surfaces = engine.processProtocolMessage(TagAlongMockFixtures.MAP_OVERLAY_JSON)

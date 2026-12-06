@@ -2,8 +2,8 @@ package net.maiatoday.tagspotter.core.a2ui.engine
 
 import android.content.Context
 import androidx.a2ui.compose.runtime.A2uiMessageParser
+import androidx.a2ui.compose.runtime.A2uiMessageProcessor
 import androidx.a2ui.compose.ui.A2uiCatalog
-import androidx.a2ui.compose.ui.A2uiMessageProcessor
 import androidx.a2ui.compose.ui.toJsonSchemaString
 import androidx.a2ui.model.protocol.A2uiClientErrorMessage
 import androidx.a2ui.model.protocol.A2uiClientEventMessage
@@ -404,15 +404,6 @@ class JetpackA2UIEngine(
                                 tourTitle = tourTitle,
                                 url = url
                             )
-                        }
-                        "vote_option" -> {
-                            val pollId = msg.context["pollId"]?.toString() ?: ""
-                            val rawOption = msg.context["optionId"] ?: msg.context["selectedOption"]
-                            val optionId = when (rawOption) {
-                                is List<*> -> rawOption.firstOrNull()?.toString() ?: ""
-                                else -> rawOption?.toString() ?: ""
-                            }
-                            A2UIAction.VoteOption(pollId, optionId)
                         }
                         "answer_quiz" -> {
                             val quizId = msg.context["quizId"]?.toString() ?: ""

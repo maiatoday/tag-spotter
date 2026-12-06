@@ -31,11 +31,6 @@ sealed interface A2UIAction {
         val url: String? = null
     ) : A2UIAction
 
-    data class VoteOption(
-        val pollId: String,
-        val optionId: String
-    ) : A2UIAction
-
     data class AnswerQuiz(
         val quizId: String,
         val optionId: String,

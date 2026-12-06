@@ -140,6 +140,163 @@ fun createJetpackHybridCatalog(
         }
     }
 
+    val neonCard = object : A2uiBasicCatalogV1.Card {
+        @Composable
+        override fun A2uiComponentScope.TypedContent(
+            childId: String,
+            accessibility: A2uiBasicCatalogV1.AccessibilityAttributes?,
+            modifier: Modifier,
+        ) {
+            val cardContentDescription = accessibility?.let { attrs ->
+                val cleanLabel = attrs.label?.takeUnless { it.isBlank() }
+                val cleanDescription = attrs.description?.takeUnless { it.isBlank() }
+                when {
+                    cleanLabel != null && cleanDescription != null -> "$cleanLabel - $cleanDescription"
+                    cleanLabel != null -> cleanLabel
+                    cleanDescription != null -> cleanDescription
+                    else -> null
+                }
+            }
+            val cardModifier = if (cardContentDescription != null) {
+                modifier.semantics { contentDescription = cardContentDescription }
+            } else {
+                modifier
+            }
+            NeonA2uiCard(modifier = cardModifier) {
+                when (val state = observeA2uiComponentState(childId)) {
+                    is A2uiComponentState.Error -> {
+                        Text(
+                            text = state.exception.message ?: "Component error",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    is A2uiComponentState.Loading -> {
+                        Box(modifier = Modifier.fillMaxWidth().height(56.dp))
+                    }
+                    is A2uiComponentState.Success -> {
+                        A2uiComponent(component = state.component)
+                    }
+                }
+            }
+        }
+    }
+
+    val neonButton = object : A2uiBasicCatalogV1.Button {
+        @Composable
+        override fun A2uiComponentScope.TypedContent(
+            childId: String,
+            variant: A2uiBasicCatalogV1.Button.Variant,
+            action: Map<String, Any?>,
+            accessibility: A2uiBasicCatalogV1.AccessibilityAttributes?,
+            checks: List<A2uiBasicCatalogV1.CheckRule>,
+            modifier: Modifier,
+        ) {
+            val failedCheck = checks.firstOrNull { !it.condition }
+            val enabled = failedCheck == null
+            val neonVariant = when (variant) {
+                A2uiBasicCatalogV1.Button.Variant.Primary -> NeonButtonVariant.PRIMARY
+                A2uiBasicCatalogV1.Button.Variant.Borderless -> NeonButtonVariant.BORDERLESS
+                A2uiBasicCatalogV1.Button.Variant.Secondary -> NeonButtonVariant.SECONDARY
+            }
+            val buttonContentDescription = accessibility?.let { attrs ->
+                val cleanLabel = attrs.label?.takeUnless { it.isBlank() }
+                val cleanDescription = attrs.description?.takeUnless { it.isBlank() }
+                when {
+                    cleanLabel != null && cleanDescription != null -> "$cleanLabel - $cleanDescription"
+                    cleanLabel != null -> cleanLabel
+                    cleanDescription != null -> cleanDescription
+                    else -> null
+                }
+            }
+            val buttonModifier = if (buttonContentDescription != null) {
+                modifier.semantics { contentDescription = buttonContentDescription }
+            } else {
+                modifier
+            }
+
+            Column {
+                NeonA2uiButton(
+                    variant = neonVariant,
+                    enabled = enabled,
+                    onClick = { dispatchAction(action) },
+                    modifier = buttonModifier
+                ) {
+                    when (val state = observeA2uiComponentState(childId)) {
+                        is A2uiComponentState.Error -> {
+                            Text(
+                                text = state.exception.message ?: "Error",
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        is A2uiComponentState.Loading -> {
+                            Text("...")
+                        }
+                        is A2uiComponentState.Success -> {
+                            A2uiComponent(component = state.component)
+                        }
+                    }
+                }
+                failedCheck?.let { check ->
+                    Text(
+                        text = check.message,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        }
+    }
+
+    val neonChoicePicker = object : A2uiBasicCatalogV1.ChoicePicker {
+        @Composable
+        override fun A2uiComponentScope.TypedContent(
+            label: String?,
+            options: List<A2uiBasicCatalogV1.ChoicePicker.Option>,
+            value: List<String>,
+            variant: A2uiBasicCatalogV1.ChoicePicker.Variant,
+            displayStyle: A2uiBasicCatalogV1.ChoicePicker.DisplayStyle,
+            filterable: Boolean,
+            onValueChange: (List<String>) -> Unit,
+            enabled: Boolean,
+            accessibility: A2uiBasicCatalogV1.AccessibilityAttributes?,
+            checks: List<A2uiBasicCatalogV1.CheckRule>,
+            modifier: Modifier,
+        ) {
+            val failedCheck = checks.firstOrNull { !it.condition }
+            val pickerContentDescription = accessibility?.let { attrs ->
+                val cleanLabel = attrs.label?.takeUnless { it.isBlank() }
+                val cleanDescription = attrs.description?.takeUnless { it.isBlank() }
+                when {
+                    cleanLabel != null && cleanDescription != null -> "$cleanLabel - $cleanDescription"
+                    cleanLabel != null -> cleanLabel
+                    cleanDescription != null -> cleanDescription
+                    else -> null
+                }
+            }
+            val pickerModifier = if (pickerContentDescription != null) {
+                modifier.semantics { contentDescription = pickerContentDescription }
+            } else {
+                modifier
+            }
+            NeonA2uiChoicePicker(
+                label = label,
+                options = options.map { it.label to it.value },
+                selectedValues = value.toSet(),
+                multipleSelection = variant == A2uiBasicCatalogV1.ChoicePicker.Variant.MultipleSelection,
+                displayStyle = displayStyle.value,
+                errorMessage = failedCheck?.message,
+                onSelectionChange = { updated ->
+                    if (enabled) {
+                        onValueChange(updated.toList())
+                    }
+                },
+                modifier = pickerModifier
+            )
+        }
+    }
+
     val basicCatalog = materialA2uiBasicCatalogV1(
         image = MaterialA2uiBasicCatalogV1Defaults.image { url, contentDescription, contentScale, modifier, onError ->
             AsyncImage(
@@ -159,7 +316,10 @@ fun createJetpackHybridCatalog(
                 override fun openUrl(url: String, executionContext: A2uiExecutionContext) {}
             }
         },
-        list = inlineVerticalList
+        list = inlineVerticalList,
+        card = neonCard,
+        button = neonButton,
+        choicePicker = neonChoicePicker
     )
 
     val customComponents = listOf(
