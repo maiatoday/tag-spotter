@@ -11,6 +11,7 @@ import com.google.adk.kt.types.Part
 import net.maiatoday.tagspotter.core.agent.ChatTitleFormatter
 import net.maiatoday.tagspotter.core.agent.ChatTitleGenerator
 import net.maiatoday.tagspotter.core.agent.TagAlongAgentFactory
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -138,6 +139,7 @@ class TagAlongViewModel(
     private var nextFocusRequestId: Long = 1L
     private val manuallyRenamedSessionIds = mutableSetOf<String>()
     private val titleGenerationJobs = mutableMapOf<String, Job>()
+    private val sendJobsBySession = mutableMapOf<String, MutableSet<Job>>()
 
     val activeSessionId: String
         get() = _uiState.value.sessionId
@@ -350,6 +352,7 @@ class TagAlongViewModel(
         val targetEngine = rendererEngine ?: engine
         manuallyRenamedSessionIds.remove(sessionId)
         titleGenerationJobs.remove(sessionId)?.cancel()
+        sendJobsBySession.remove(sessionId)?.forEach { it.cancel() }
         viewModelScope.launch {
             chatRepository.deleteSession(sessionId)
             chatRepository.deleteMessagesForSession(sessionId)
@@ -633,7 +636,7 @@ class TagAlongViewModel(
             )
         }
 
-        viewModelScope.launch {
+        val sendJob = viewModelScope.launch {
             val priorMessages = chatRepository.getMessagesListForSession(currentSessionId)
             chatRepository.insertMessage(userChatMessage)
             updateSessionActivityAndMaybeName(
@@ -804,15 +807,19 @@ class TagAlongViewModel(
                     state.copy(messages = updated)
                 }
 
-                chatRepository.insertMessage(
-                    ChatMessage(
-                        sessionId = currentSessionId,
-                        sender = "agent",
-                        text = effectiveText,
-                        a2uiPayloadJson = finalPayload,
-                        timestamp = epochMillis()
+                if (chatRepository.getSessionById(currentSessionId) != null) {
+                    chatRepository.insertMessage(
+                        ChatMessage(
+                            sessionId = currentSessionId,
+                            sender = "agent",
+                            text = effectiveText,
+                            a2uiPayloadJson = finalPayload,
+                            timestamp = epochMillis()
+                        )
                     )
-                )
+                }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 val errorMsg = "⚠️ Unable to reach TagAlong agent (${e.message ?: "network error"}). Switched to offline mode."
                 val safeAccumulated = if (richUiEnabled) {
@@ -832,16 +839,29 @@ class TagAlongViewModel(
                         messages = updated
                     )
                 }
-                chatRepository.insertMessage(
-                    ChatMessage(
-                        sessionId = currentSessionId,
-                        sender = "agent",
-                        text = errorMsg,
-                        timestamp = epochMillis()
-                    )
-                )
+                if (chatRepository.getSessionById(currentSessionId) != null) {
+                    runCatching {
+                        chatRepository.insertMessage(
+                            ChatMessage(
+                                sessionId = currentSessionId,
+                                sender = "agent",
+                                text = errorMsg,
+                                timestamp = epochMillis()
+                            )
+                        )
+                    }
+                }
             } finally {
-                _uiState.update { it.copy(isGenerating = false) }
+                if (_uiState.value.sessionId == currentSessionId) {
+                    _uiState.update { it.copy(isGenerating = false) }
+                }
+            }
+        }
+        sendJobsBySession.getOrPut(currentSessionId) { mutableSetOf() }.add(sendJob)
+        sendJob.invokeOnCompletion {
+            sendJobsBySession[currentSessionId]?.remove(sendJob)
+            if (sendJobsBySession[currentSessionId]?.isEmpty() == true) {
+                sendJobsBySession.remove(currentSessionId)
             }
         }
     }
