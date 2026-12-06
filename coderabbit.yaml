@@ -1,0 +1,36 @@
+language: "en-UK"
+reviews:
+  profile: "chill" # Options: chill, assertive
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: false
+  auto_review:
+    enabled: true
+    drafts: false
+  path_filters:
+    - "!**/build/**"
+    - "!**/.gradle/**"
+    - "!**/.idea/**"
+    - "!**/gradlew*"
+    - "!**/gradle/wrapper/**"
+  path_instructions:
+    - path: "**/commonMain/**/*.kt"
+      instructions: >
+        Ensure code strictly uses multiplatform-compatible APIs (e.g., kotlinx.coroutines, kotlinx.datetime, Ktor).
+        Flag any accidental JVM-only or Android-specific imports. Verify expect/actual declarations are clean and idiomatic.
+    - path: "**/androidMain/**/*.kt"
+      instructions: >
+        Check for proper Android lifecycle handling, Context leaks, and clean interoperability with commonMain actual implementations.
+    - path: "**/iosMain/**/*.kt"
+      instructions: >
+        Review Kotlin/Native memory and concurrency patterns, Objective-C/Swift interoperability annotations, and proper platform API usage.
+    - path: "**/*Test/**/*.kt"
+      instructions: >
+        Verify multiplatform test conventions (kotlin.test) and ensure coroutine tests properly use runTest from kotlinx-coroutines-test.
+    - path: "**/*.gradle.kts"
+      instructions: >
+        Check Kotlin Multiplatform plugin configurations, sourceSet dependency hierarchies, and version catalog usage (libs.versions.toml).
+chat:
+  auto_reply: true
