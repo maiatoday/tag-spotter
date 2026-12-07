@@ -1,64 +1,76 @@
 # Tag Spotter
 
-An Android application designed for city walkers to capture, tag, and geolocate urban street art and graffiti.
+A Kotlin Multiplatform application for city walkers to capture, tag, geolocate, and explore urban street art, graffiti, architecture, and landmarks.
 
-```
-          +-------------------------------------------------+
-          |                   TagSpotter                    |
-          +-------------------------------------------------+
-          |                                                 |
-          |  [ Bottom Navigation ]                          |
-          |  ├── [ Gallery ]   --> Grid of captured spots   |
-          |  ├── [ Map ]       --> OSM Map with neon pins   |
-          |  └── [ Camera ]    --> Live Capture / Photo     |
-          |  └── [ File ]      --> Load from Gallery        |
-          |                                                 |
-          |  [ Capture / Import Screen ]                    |
-          |  └── [ Detail & Tagging Screen ]                |
-          |      ├── Auto GPS (from GPS or EXIF metadata)   |
-          |      ├── Description & Artist inputs            |
-          |      ├── Predefined Tag Chips (#mural, etc.)    |
-          |      └── Recent Custom Tag Suggestions          |
-          |                                                 |
-          +-------------------------------------------------+
-```
+Tag Spotter brings **two distinct apps in one**:
+
+- **TagSpotter** — The capture, gallery, and map space for adding spots, browsing your catalog, filtering by category, and tracking how urban art evolves over time.
+- **TagAlong** — The conversational way to control and explore the app using natural language, powered by an AI agent that surfaces rich interactive cards (artist profiles, curated walking tours, nearby spots) alongside a live map.
 
 ## Screenshots
 
-|                Gallery                 |              Map               |                Detail                |                   Notification                   |
-|:--------------------------------------:|:------------------------------:|:------------------------------------:|:------------------------------------------------:|
-| ![Gallery](docs/tagSpotterGallery.png) | ![Map](docs/tagSpotterMap.png) | ![Detail](docs/tagSpotterDetail.png) | ![Notification](docs/tagSpotterNotification.png) |
+### TagSpotter (Android)
+
+| Gallery | Map | Spot Details |
+|:---:|:---:|:---:|
+| ![TagSpotter Gallery](docs/screenshots/tagspotter-gallery-android.webp) | ![TagSpotter Map](docs/screenshots/tagspotter-map-android.webp) | ![TagSpotter Spot Details](docs/screenshots/tagspotter-detail-android.webp) |
+
+### TagAlong (Android)
+
+| Artist Profile Card | Curated Walking Tour |
+|:---:|:---:|
+| ![TagAlong Artist Profile](docs/screenshots/tagalong-artist-profile-android.webp) | ![TagAlong Walking Tour](docs/screenshots/tagalong-walking-tour-android.webp) |
+
+**Adaptive Split-Screen (TagAlong + Live Urban Map)**
+
+![TagAlong Split-Screen Map](docs/screenshots/tagalong-split-map-android.webp)
+
+### Desktop
+
+| Gallery Search | Map Search |
+|:---:|:---:|
+| ![TagSpotter Desktop Gallery](docs/screenshots/tagspotter-gallery-desktop.webp) | ![TagSpotter Desktop Map](docs/screenshots/tagspotter-map-desktop.webp) |
+
+**TagAlong Split-Screen (Desktop)**
+
+![TagAlong Desktop Split-Screen](docs/screenshots/tagalong-split-map-desktop.webp)
 
 ## Features
 
-- **Local-First & Privacy-Focused**: Stores all information locally on-device. No accounts, API keys, or cloud storage required by default.
-- **Vibrant Urban Dark Theme**: Designed with a sleek, high-contrast dark palette with neon green, cyan, and hot pink accents.
-- **Multiple Capture Flows**:
-  - **Live Camera**: Built on CameraX, capturing images and automatically fetching GPS location.
-  - **Gallery Import**: Uses modern Android Photo Picker for zero-permission photo selection and extracts GPS coordinates from image EXIF metadata.
-- **Interactive Offline-Ready Map**: Powered by OpenStreetMap (OSMDroid) to show tags as custom pins, with fading pins to track erased tags historically.
-- **Flexible Tagging & Logging**: Annotate spots with descriptions, artists, custom tags, or single-tap quick tags.
-- **Database & Storage**: Optimized Room database containing:
-  - `spots`: Coordinates, metadata, and status.
-  - `spot_images`: Links to localized pictures.
-  - `spot_notes`: History log for tracking how graffiti spots evolve or disappear.
+### TagSpotter (Capture, Gallery & Map)
+
+- **Multiple Capture Flows**: Capture live photos or import from your photo library with automatic GPS extraction from device location or image EXIF metadata.
+- **Gallery & Search**: Browse your collection in a visual grid, search by artist, title, or tags, and filter spots across categories (Graffiti, Sculpture, Nature, Architecture, Public places, and more).
+- **Interactive Map**: Explore spots on an OpenStreetMap-powered map with category filter chips, color-coded pins, and quick spot previews.
+- **Rich Spot Details & History**: Edit titles, artists/crews, photographers, painted dates, and tags; mark spots as painted over to preserve urban art history; and optionally share spots publicly.
+
+### TagAlong (Conversational Control)
+
+- **Natural Language Interface**: Ask TagAlong to search your catalog, highlight artists, find nearby spots, or build custom walking tours.
+- **Generative Interactive UI (A2UI)**: Renders structured, interactive cards directly in the conversation—including artist profiles with notable pieces and walking tour itineraries with Google Maps navigation handoff.
+- **Live Map Sync**: Automatically updates a live split-screen urban map on landscape and desktop layouts as you explore spots through conversation.
+
+### Platform & Sync
+
+- **Local-First with Optional Cloud Sync**: Stores spots, images, and notes locally in Room (SQLite) with optional Firebase sync, authentication, and public spot sharing.
+- **Vibrant Urban Dark Theme**: High-contrast dark palette with neon accents designed for readability outdoors and at night.
+- **Multiplatform**: Built with Kotlin Multiplatform targeting Android, Desktop (JVM), iOS, Web (Wasm/JS), and Wear OS.
 
 ## Tech Stack
 
-- **Language**: Kotlin
-- **UI Framework**: Jetpack Compose with Material 3
-- **Navigation**: Jetpack Navigation 3 (Type-safe with Kotlinx Serialization)
-- **Local DB**: Room (SQLite)
-- **Map Engine**: OpenStreetMap (OSMDroid)
-- **Image Loading**: Coil
-- **Camera API**: Jetpack CameraX
+- **Language & Multiplatform**: Kotlin, Kotlin Multiplatform (KMP), Kotlin Coroutines, Kotlinx Serialization
+- **UI Framework**: Compose Multiplatform & Jetpack Compose with Material 3 (plus Wear Compose & Tiles for Wear OS)
+- **Navigation**: Jetpack Navigation 3 (type-safe with Kotlinx Serialization)
+- **Conversational AI & Generative UI**: Google ADK (Agent Development Kit) for Kotlin, Gemini (Firebase AI Logic on Android, Google GenAI SDK on JVM), A2UI (`androidx.a2ui` & `a2ui-4k`)
+- **Local Storage**: Room (KMP / SQLite Bundled), Multiplatform Settings, Jetpack DataStore
+- **Cloud Sync & Auth**: Firebase (Auth, Firestore, Cloud Storage, App Check) via GitLive Firebase Kotlin SDK & Firebase BoM
+- **Dependency Injection**: Koin
+- **Maps**: OpenStreetMap (OSMDroid on Android, OSM tile rendering across multiplatform targets)
+- **Images & EXIF Metadata**: Coil 3 (with Ktor 3), ImagePickerKMP, Ashampoo Kim, AndroidX ExifInterface
+- **Networking**: Ktor Client
+- **Testing**: JUnit 5 (Jupiter), Kotlinx Coroutines Test, Turbine, AndroidX Test & Journeys
 
 ## Getting Started
-
-### Prerequisites
-
-- Android Studio Koala+ or Command Line Tools.
-- Android SDK 34+.
 
 ### Build & Run
 
