@@ -4,6 +4,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,7 +13,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -37,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -44,7 +49,7 @@ import net.maiatoday.tagspotter.core.model.FilterCenter
 import net.maiatoday.tagspotter.core.model.LocationUtils
 import net.maiatoday.tagspotter.feature.gallery.res.rememberLocationPermissionState
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun FilterBottomSheet(
     onDismissRequest: () -> Unit,
@@ -58,7 +63,10 @@ fun FilterBottomSheet(
     showStarredOnly: Boolean? = null,
     onApplyStarredFilter: ((Boolean) -> Unit)? = null,
     showPublicSpots: Boolean? = null,
-    onApplyPublicSpotsFilter: ((Boolean) -> Unit)? = null
+    onApplyPublicSpotsFilter: ((Boolean) -> Unit)? = null,
+    publicPhotographers: List<PublicPhotographer> = emptyList(),
+    onTogglePublicPhotographer: ((String) -> Unit)? = null,
+    onClearHiddenPhotographers: (() -> Unit)? = null
 ) {
     val permissionState = rememberLocationPermissionState { granted ->
         if (granted) {
@@ -136,6 +144,7 @@ fun FilterBottomSheet(
         Column(
             modifier = modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp, vertical = 16.dp)
                 .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(20.dp)
@@ -263,6 +272,93 @@ fun FilterBottomSheet(
                                 checkedTrackColor = MaterialTheme.colorScheme.secondaryContainer
                             )
                         )
+                    }
+
+                    // Public Photographers toggle section (only when Show Public Spots is ON)
+                    if (localShowPublicSpots && publicPhotographers.isNotEmpty() && onTogglePublicPhotographer != null) {
+                        var showAllPhotographers by remember { mutableStateOf(false) }
+                        val maxCollapsedCount = 8
+                        val hiddenCount = publicPhotographers.count { it.isHidden }
+                        val displayedPhotographers = if (showAllPhotographers || publicPhotographers.size <= maxCollapsedCount) {
+                            publicPhotographers
+                        } else {
+                            publicPhotographers.take(maxCollapsedCount)
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "PUBLIC PHOTOGRAPHERS",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.Gray
+                                )
+                                if (hiddenCount > 0 && onClearHiddenPhotographers != null) {
+                                    Text(
+                                        text = "Show All",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.clickable { onClearHiddenPhotographers() }
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "Tap a photographer to hide or show their public spots",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.Gray
+                            )
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                displayedPhotographers.forEach { photographer ->
+                                    val isHidden = photographer.isHidden
+                                    Surface(
+                                        shape = RoundedCornerShape(20.dp),
+                                        color = if (isHidden) {
+                                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                                        } else {
+                                            MaterialTheme.colorScheme.secondaryContainer
+                                        },
+                                        modifier = Modifier.clickable {
+                                            onTogglePublicPhotographer(photographer.uid)
+                                        }
+                                    ) {
+                                        Text(
+                                            text = "${photographer.displayName} (${photographer.spotCount})",
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            textDecoration = if (isHidden) TextDecoration.LineThrough else TextDecoration.None,
+                                            color = if (isHidden) Color.Gray else MaterialTheme.colorScheme.onSecondaryContainer,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                            if (publicPhotographers.size > maxCollapsedCount) {
+                                Text(
+                                    text = if (showAllPhotographers) {
+                                        "Show fewer"
+                                    } else {
+                                        "Show all ${publicPhotographers.size} photographers"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.clickable {
+                                        showAllPhotographers = !showAllPhotographers
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
             }

@@ -102,4 +102,33 @@ class FilterManagerTest {
             cancelAndConsumeRemainingEvents()
         }
     }
+
+    @Test
+    fun testHiddenPublicAuthorUidsFlowWithTurbine() = runTest {
+        val manager = FilterManager()
+
+        manager.hiddenPublicAuthorUids.test {
+            assertEquals(emptySet(), awaitItem())
+
+            manager.toggleHiddenPublicAuthor("uid-alice")
+            assertEquals(setOf("uid-alice"), awaitItem())
+
+            manager.setPublicAuthorHidden("uid-bob", true)
+            assertEquals(setOf("uid-alice", "uid-bob"), awaitItem())
+
+            manager.toggleHiddenPublicAuthor("uid-alice")
+            assertEquals(setOf("uid-bob"), awaitItem())
+
+            manager.clearHiddenPublicAuthors()
+            assertEquals(emptySet(), awaitItem())
+
+            manager.toggleHiddenPublicAuthor("uid-carol")
+            assertEquals(setOf("uid-carol"), awaitItem())
+
+            manager.clearAll()
+            assertEquals(emptySet(), awaitItem())
+
+            cancelAndConsumeRemainingEvents()
+        }
+    }
 }

@@ -117,6 +117,8 @@ fun GalleryScreen(
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val showStarredOnly by viewModel.showStarredOnly.collectAsStateWithLifecycle()
     val showPublicSpots by viewModel.showPublicSpots.collectAsStateWithLifecycle()
+    val hiddenPublicAuthorUids by viewModel.hiddenPublicAuthorUids.collectAsStateWithLifecycle()
+    val publicPhotographers by viewModel.publicPhotographers.collectAsStateWithLifecycle()
     val currentUserUid by viewModel.currentUserUid.collectAsStateWithLifecycle()
     val isSyncing by viewModel.isSyncing.collectAsStateWithLifecycle()
 
@@ -987,11 +989,13 @@ fun GalleryScreen(
                         }
                     }
 
+                    val hasHiddenPhotographers = showPublicSpots && hiddenPublicAuthorUids.isNotEmpty()
                     val hasActiveAdvancedFilters = searchQuery.isNotEmpty() ||
                             selectedCategory != "All" ||
                             selectedSource != "All" ||
                             activeFilterCenter != null ||
-                            showStarredOnly
+                            showStarredOnly ||
+                            hasHiddenPhotographers
 
                     if (hasActiveAdvancedFilters) {
                         Text(
@@ -1006,6 +1010,7 @@ fun GalleryScreen(
                                     viewModel.selectSource("All")
                                     viewModel.clearLocationFilter()
                                     viewModel.setShowStarredOnly(false)
+                                    viewModel.clearHiddenPublicAuthors()
                                 }
                                 .padding(end = 16.dp, start = 8.dp)
                         )
@@ -1055,18 +1060,21 @@ fun GalleryScreen(
         }
 
         // Active chips in normal mode (scrollable row)
+        val hasHiddenPhotographers = showPublicSpots && hiddenPublicAuthorUids.isNotEmpty()
         val hasActiveFilters = searchQuery.isNotEmpty() ||
                 selectedCategory != "All" ||
                 selectedSource != "All" ||
                 activeFilterCenter != null ||
-                showStarredOnly
+                showStarredOnly ||
+                hasHiddenPhotographers
 
         if (!isSearchExpanded && hasActiveFilters) {
             val activeFilterCount = (if (searchQuery.isNotEmpty()) 1 else 0) +
                     (if (selectedCategory != "All") 1 else 0) +
                     (if (selectedSource != "All") 1 else 0) +
                     (if (activeFilterCenter != null) 1 else 0) +
-                    (if (showStarredOnly) 1 else 0)
+                    (if (showStarredOnly) 1 else 0) +
+                    (if (hasHiddenPhotographers) 1 else 0)
 
             LazyRow(
                 modifier = Modifier
@@ -1220,6 +1228,35 @@ fun GalleryScreen(
                     }
                 }
 
+                // Hidden Photographers Chip
+                if (hasHiddenPhotographers) {
+                    item {
+                        val count = hiddenPublicAuthorUids.size
+                        FilterChip(
+                            selected = true,
+                            onClick = { showFilterBottomSheet = true },
+                            label = {
+                                Text(
+                                    if (count == 1) "1 photographer hidden" else "$count photographers hidden"
+                                )
+                            },
+                            trailingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Clear hidden photographers filter",
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .clickable { viewModel.clearHiddenPublicAuthors() }
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        )
+                    }
+                }
+
                 // Clear All Button
                 if (activeFilterCount > 1) {
                     item {
@@ -1235,6 +1272,7 @@ fun GalleryScreen(
                                     viewModel.selectSource("All")
                                     viewModel.clearLocationFilter()
                                     viewModel.setShowStarredOnly(false)
+                                    viewModel.clearHiddenPublicAuthors()
                                 }
                                 .padding(horizontal = 8.dp, vertical = 4.dp)
                         )
@@ -1310,7 +1348,10 @@ fun GalleryScreen(
             showStarredOnly = showStarredOnly,
             onApplyStarredFilter = { viewModel.setShowStarredOnly(it) },
             showPublicSpots = showPublicSpots,
-            onApplyPublicSpotsFilter = { viewModel.setShowPublicSpots(it) }
+            onApplyPublicSpotsFilter = { viewModel.setShowPublicSpots(it) },
+            publicPhotographers = publicPhotographers,
+            onTogglePublicPhotographer = { viewModel.toggleHiddenPublicAuthor(it) },
+            onClearHiddenPhotographers = { viewModel.clearHiddenPublicAuthors() }
         )
     }
 

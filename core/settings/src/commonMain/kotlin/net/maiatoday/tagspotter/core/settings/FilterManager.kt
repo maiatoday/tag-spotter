@@ -23,6 +23,9 @@ class FilterManager {
     private val _activeRadiusMeters = MutableStateFlow(5000.0)
     val activeRadiusMeters = _activeRadiusMeters.asStateFlow()
 
+    private val _hiddenPublicAuthorUids = MutableStateFlow<Set<String>>(emptySet())
+    val hiddenPublicAuthorUids = _hiddenPublicAuthorUids.asStateFlow()
+
     fun selectCategory(category: String) {
         _selectedCategory.value = category
     }
@@ -52,11 +55,28 @@ class FilterManager {
         _activeFilterCenter.value = null
     }
 
+    fun toggleHiddenPublicAuthor(uid: String) {
+        if (uid.isBlank()) return
+        val current = _hiddenPublicAuthorUids.value
+        _hiddenPublicAuthorUids.value = if (uid in current) current - uid else current + uid
+    }
+
+    fun setPublicAuthorHidden(uid: String, hidden: Boolean) {
+        if (uid.isBlank()) return
+        val current = _hiddenPublicAuthorUids.value
+        _hiddenPublicAuthorUids.value = if (hidden) current + uid else current - uid
+    }
+
+    fun clearHiddenPublicAuthors() {
+        _hiddenPublicAuthorUids.value = emptySet()
+    }
+
     fun clearAll() {
         _selectedCategory.value = "All"
         _selectedSource.value = "All"
         _searchQuery.value = ""
         _showStarredOnly.value = false
         _activeFilterCenter.value = null
+        _hiddenPublicAuthorUids.value = emptySet()
     }
 }

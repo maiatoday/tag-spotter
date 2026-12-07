@@ -314,6 +314,68 @@ class MapViewModelTest {
         viewModel.selectSpot(null)
         assertNull(viewModel.highlightedNonDbTarget.value)
     }
+
+    @Test
+    fun publicPhotographerFilterHidesSpotsClearsSelectedSpotAndRespectsShowPublicOff() = runTest {
+        authService.userFlow.value = FirebaseUserWrapper("viewer-uid", "viewer@test.com", "Viewer")
+        val ownSpot = SpotDetails(
+            Spot(
+                id = 1L, latitude = 45.0, longitude = 9.0, createdAt = 1000L,
+                description = "Own", tags = listOf("mural"), category = "graffiti", status = "active",
+                photographer = "Viewer", ownerUid = "viewer-uid", isPublic = true
+            ),
+            emptyList(),
+            emptyList()
+        )
+        val alicePublic = SpotDetails(
+            Spot(
+                id = 2L, latitude = 45.1, longitude = 9.1, createdAt = 2000L,
+                description = "Alice Public", tags = listOf("mural"), category = "graffiti", status = "active",
+                photographer = "Alice", ownerUid = "author-alice", isPublic = true,
+                origin = net.maiatoday.tagspotter.core.model.SpotOrigin.PUBLIC_CACHE
+            ),
+            emptyList(),
+            emptyList()
+        )
+        val bobPublic = SpotDetails(
+            Spot(
+                id = 3L, latitude = 45.2, longitude = 9.2, createdAt = 3000L,
+                description = "Bob Public", tags = listOf("mural"), category = "sculpture", status = "active",
+                photographer = "Bob", ownerUid = "author-bob", isPublic = true,
+                origin = net.maiatoday.tagspotter.core.model.SpotOrigin.PUBLIC_CACHE
+            ),
+            emptyList(),
+            emptyList()
+        )
+        repository.setSpots(listOf(ownSpot, alicePublic, bobPublic))
+
+        val viewModel = MapViewModel(repository, filterManager, settingsRepository, authService, syncManager)
+
+        viewModel.spots.test {
+            assertEquals(setOf(1L, 2L, 3L), awaitItem().map { it.spot.id }.toSet())
+
+            // Select Alice's spot, then hide Alice -> spot is filtered out and selection cleared
+            viewModel.selectSpot(alicePublic)
+            assertEquals(alicePublic, viewModel.selectedSpot.value)
+
+            viewModel.toggleHiddenPublicAuthor("author-alice")
+            assertEquals(setOf(1L, 3L), awaitItem().map { it.spot.id }.toSet())
+            assertNull(viewModel.selectedSpot.value)
+
+            // Search with exclusion while showPublicSpots is ON
+            viewModel.clearHiddenPublicAuthors()
+            assertEquals(setOf(1L, 2L, 3L), awaitItem().map { it.spot.id }.toSet())
+
+            viewModel.setSearchQuery("mural -bob")
+            assertEquals(setOf(1L, 2L), awaitItem().map { it.spot.id }.toSet())
+
+            // Show Public Spots OFF overrides search & photographer filter
+            viewModel.setShowPublicSpots(false)
+            assertEquals(listOf(1L), expectMostRecentItem().map { it.spot.id })
+
+            cancelAndConsumeRemainingEvents()
+        }
+    }
 }
 
 private class FakeMapAuthService(initialUser: FirebaseUserWrapper? = null) : AuthService {

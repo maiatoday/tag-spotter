@@ -666,6 +666,65 @@ class GalleryViewModelTest {
         assertEquals(listOf("uuid-own"), deletedRemoteUuids)
         assertEquals(listOf(2L), viewModel.spots.value.map { it.spot.id })
     }
+
+    @Test
+    fun publicPhotographerFilterAndSearchWorkAndShowPublicSpotsOffOverrides() = runTest {
+        authService.userFlow.value = FirebaseUserWrapper("viewer-uid", "viewer@test.com", "Viewer")
+        val ownSpot = Spot(
+            id = 1L, latitude = 1.0, longitude = 2.0, createdAt = 1000L,
+            description = "Own", tags = listOf("mural"), category = "graffiti", status = "active",
+            photographer = "Viewer", ownerUid = "viewer-uid", isPublic = true
+        )
+        val alicePublic = Spot(
+            id = 2L, latitude = 3.0, longitude = 4.0, createdAt = 2000L,
+            description = "Alice Public", tags = listOf("mural"), category = "graffiti", status = "active",
+            photographer = "Alice", ownerUid = "author-alice", isPublic = true, origin = net.maiatoday.tagspotter.core.model.SpotOrigin.PUBLIC_CACHE
+        )
+        val bobPublic = Spot(
+            id = 3L, latitude = 5.0, longitude = 6.0, createdAt = 3000L,
+            description = "Bob Public", tags = listOf("mural"), category = "sculpture", status = "active",
+            photographer = "Bob", ownerUid = "author-bob", isPublic = true, origin = net.maiatoday.tagspotter.core.model.SpotOrigin.PUBLIC_CACHE
+        )
+        repository.setSpots(
+            listOf(
+                SpotDetails(ownSpot, emptyList(), emptyList()),
+                SpotDetails(alicePublic, emptyList(), emptyList()),
+                SpotDetails(bobPublic, emptyList(), emptyList())
+            )
+        )
+
+        val viewModel = GalleryViewModel(
+            repository, filterManager, settingsRepository, locationProvider, photoProcessor, FakeSyncManager(), authService
+        )
+        backgroundScope.launch(testDispatcher) { viewModel.spots.collect {} }
+        backgroundScope.launch(testDispatcher) { viewModel.publicPhotographers.collect {} }
+
+        // Both public photographers appear in publicPhotographers
+        assertEquals(listOf("Alice", "Bob"), viewModel.publicPhotographers.value.map { it.displayName })
+        assertEquals(setOf(1L, 2L, 3L), viewModel.spots.value.map { it.spot.id }.toSet())
+
+        // Hide Alice via photographer filter
+        viewModel.toggleHiddenPublicAuthor("author-alice")
+        assertEquals(setOf(1L, 3L), viewModel.spots.value.map { it.spot.id }.toSet())
+        assertTrue(viewModel.publicPhotographers.value.first { it.uid == "author-alice" }.isHidden)
+
+        // Unhide Alice
+        viewModel.clearHiddenPublicAuthors()
+        assertEquals(setOf(1L, 2L, 3L), viewModel.spots.value.map { it.spot.id }.toSet())
+
+        // Multi-term search with photographer name + exclusion
+        viewModel.setSearchQuery("mural alice")
+        assertEquals(listOf(2L), viewModel.spots.value.map { it.spot.id })
+
+        viewModel.setSearchQuery("mural -alice")
+        assertEquals(setOf(1L, 3L), viewModel.spots.value.map { it.spot.id }.toSet())
+
+        // Show Public Spots OFF overrides search & photographer filter
+        viewModel.setSearchQuery("alice")
+        assertEquals(listOf(2L), viewModel.spots.value.map { it.spot.id })
+        viewModel.setShowPublicSpots(false)
+        assertEquals(emptyList(), viewModel.spots.value.map { it.spot.id })
+    }
 }
 
 open class FakeSyncManager : SyncManager {

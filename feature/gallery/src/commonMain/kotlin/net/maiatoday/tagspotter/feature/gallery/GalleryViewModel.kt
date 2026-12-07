@@ -178,6 +178,7 @@ class GalleryViewModel(
     val showStarredOnly: StateFlow<Boolean> = filterManager.showStarredOnly
     val activeFilterCenter: StateFlow<FilterCenter?> = filterManager.activeFilterCenter
     val activeRadiusMeters: StateFlow<Double> = filterManager.activeRadiusMeters
+    val hiddenPublicAuthorUids: StateFlow<Set<String>> = filterManager.hiddenPublicAuthorUids
 
     val showPublicSpots: StateFlow<Boolean> = settingsRepository.showPublicSpots
         .stateIn(
@@ -194,6 +195,18 @@ class GalleryViewModel(
             initialValue = null
         )
 
+    val publicPhotographers: StateFlow<List<PublicPhotographer>> = combine(
+        repository.getAllSpots(),
+        authService.currentUserFlow.map { it?.uid },
+        filterManager.hiddenPublicAuthorUids
+    ) { allSpots, currentUserUid, hiddenUids ->
+        derivePublicPhotographers(allSpots, currentUserUid, hiddenUids)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
     private data class FilterState(
         val category: String,
         val source: String,
@@ -202,7 +215,8 @@ class GalleryViewModel(
         val radiusMeters: Double,
         val showStarredOnly: Boolean,
         val showPublicSpots: Boolean,
-        val currentUserUid: String?
+        val currentUserUid: String?,
+        val hiddenPublicAuthorUids: Set<String> = emptySet()
     )
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -227,20 +241,25 @@ class GalleryViewModel(
         },
         filterManager.showStarredOnly,
         settingsRepository.showPublicSpots,
-        authService.currentUserFlow.map { it?.uid }
-    ) { state, showStarredOnly, showPublicSpots, currentUserUid ->
+        authService.currentUserFlow.map { it?.uid },
+        filterManager.hiddenPublicAuthorUids
+    ) { state, showStarredOnly, showPublicSpots, currentUserUid, hiddenPublicAuthorUids ->
         state.copy(
             showStarredOnly = showStarredOnly,
             showPublicSpots = showPublicSpots,
-            currentUserUid = currentUserUid
+            currentUserUid = currentUserUid,
+            hiddenPublicAuthorUids = hiddenPublicAuthorUids
         )
     }.flatMapLatest { state ->
         repository.getSpotsByCategory(state.category).map { list ->
-            // Hide other users' public spots when the toggle is off
-            val visibilityFiltered = if (state.showPublicSpots) {
-                list
-            } else {
-                list.filter { !it.spot.isOtherUsersPublic(state.currentUserUid) }
+            // Hide other users' public spots when the toggle is off, or when their author is hidden
+            val visibilityFiltered = list.filterNot { detail ->
+                isHiddenByPublicVisibility(
+                    spot = detail.spot,
+                    currentUserUid = state.currentUserUid,
+                    showPublicSpots = state.showPublicSpots,
+                    hiddenPublicAuthorUids = state.hiddenPublicAuthorUids
+                )
             }
             // Apply source filtering
             val sourceFiltered = when (state.source) {
@@ -259,20 +278,7 @@ class GalleryViewModel(
             val queryFiltered = if (state.query.isBlank()) {
                 starredFiltered
             } else {
-                val q = state.query.trim().lowercase()
-                val emojiKeywords = EmojiSearchMap.getKeywordsForEmoji(q)
-                starredFiltered.filter { detail ->
-                    val spot = detail.spot
-                    val matchTags = spot.tags.any { tag ->
-                        tag.lowercase().contains(q) || emojiKeywords.any { tag.lowercase().contains(it) }
-                    }
-                    val matchCategory = spot.category.lowercase().contains(q) || emojiKeywords.any { spot.category.lowercase().contains(it) }
-                    val matchArtists = spot.artists.any { artist ->
-                        artist.lowercase().contains(q) || emojiKeywords.any { artist.lowercase().contains(it) }
-                    }
-                    val matchPhotographer = spot.photographer.lowercase().contains(q) || emojiKeywords.any { spot.photographer.lowercase().contains(it) }
-                    matchTags || matchCategory || matchArtists || matchPhotographer
-                }
+                starredFiltered.filter { detail -> matchesSearchQuery(detail.spot, state.query) }
             }
             // Then apply location & radius filtering if active
             val center = state.filterCenter
@@ -350,6 +356,18 @@ class GalleryViewModel(
 
     fun setSearchQuery(query: String) {
         filterManager.setSearchQuery(query)
+    }
+
+    fun toggleHiddenPublicAuthor(uid: String) {
+        filterManager.toggleHiddenPublicAuthor(uid)
+    }
+
+    fun setPublicAuthorHidden(uid: String, hidden: Boolean) {
+        filterManager.setPublicAuthorHidden(uid, hidden)
+    }
+
+    fun clearHiddenPublicAuthors() {
+        filterManager.clearHiddenPublicAuthors()
     }
 
     fun deleteSpots(ids: List<Long>, onCompleted: () -> Unit) {

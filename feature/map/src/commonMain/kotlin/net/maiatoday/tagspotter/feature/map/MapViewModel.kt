@@ -24,7 +24,10 @@ import net.maiatoday.tagspotter.core.settings.FilterManager
 import net.maiatoday.tagspotter.core.sync.AuthService
 import net.maiatoday.tagspotter.core.sync.SyncManager
 import net.maiatoday.tagspotter.core.ui.MapFocusTarget
-import net.maiatoday.tagspotter.feature.gallery.EmojiSearchMap
+import net.maiatoday.tagspotter.feature.gallery.PublicPhotographer
+import net.maiatoday.tagspotter.feature.gallery.derivePublicPhotographers
+import net.maiatoday.tagspotter.feature.gallery.isHiddenByPublicVisibility
+import net.maiatoday.tagspotter.feature.gallery.matchesSearchQuery
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -65,6 +68,7 @@ class MapViewModel(
     val selectedSource: StateFlow<String> = filterManager.selectedSource
     val showStarredOnly: StateFlow<Boolean> = filterManager.showStarredOnly
     val searchQuery: StateFlow<String> = filterManager.searchQuery
+    val hiddenPublicAuthorUids: StateFlow<Set<String>> = filterManager.hiddenPublicAuthorUids
 
     val showPublicSpots: StateFlow<Boolean> = settingsRepository.showPublicSpots
         .stateIn(
@@ -81,12 +85,29 @@ class MapViewModel(
             initialValue = null
         )
 
+    val publicPhotographers: StateFlow<List<PublicPhotographer>> = combine(
+        repository.getAllSpots(),
+        authService.currentUserFlow.map { it?.uid },
+        filterManager.hiddenPublicAuthorUids
+    ) { allSpots, currentUserUid, hiddenUids ->
+        derivePublicPhotographers(allSpots, currentUserUid, hiddenUids)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
     init {
         viewModelScope.launch {
-            combine(settingsRepository.showPublicSpots, authService.currentUserFlow.map { it?.uid }) { showPublic, uid ->
-                showPublic to uid
-            }.collect { (showPublic, uid) ->
-                if (!showPublic && _selectedSpot.value?.spot?.isOtherUsersPublic(uid) == true) {
+            combine(
+                settingsRepository.showPublicSpots,
+                authService.currentUserFlow.map { it?.uid },
+                filterManager.hiddenPublicAuthorUids
+            ) { showPublic, uid, hiddenUids ->
+                Triple(showPublic, uid, hiddenUids)
+            }.collect { (showPublic, uid, hiddenUids) ->
+                val current = _selectedSpot.value?.spot
+                if (current != null && isHiddenByPublicVisibility(current, uid, showPublic, hiddenUids)) {
                     _selectedSpot.value = null
                 }
             }
@@ -101,7 +122,8 @@ class MapViewModel(
         val radiusMeters: Double,
         val showStarredOnly: Boolean,
         val showPublicSpots: Boolean,
-        val currentUserUid: String?
+        val currentUserUid: String?,
+        val hiddenPublicAuthorUids: Set<String> = emptySet()
     )
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -126,19 +148,24 @@ class MapViewModel(
         },
         filterManager.showStarredOnly,
         settingsRepository.showPublicSpots,
-        authService.currentUserFlow.map { it?.uid }
-    ) { state, showStarredOnly, showPublicSpots, currentUserUid ->
+        authService.currentUserFlow.map { it?.uid },
+        filterManager.hiddenPublicAuthorUids
+    ) { state, showStarredOnly, showPublicSpots, currentUserUid, hiddenPublicAuthorUids ->
         state.copy(
             showStarredOnly = showStarredOnly,
             showPublicSpots = showPublicSpots,
-            currentUserUid = currentUserUid
+            currentUserUid = currentUserUid,
+            hiddenPublicAuthorUids = hiddenPublicAuthorUids
         )
     }.flatMapLatest { state ->
         repository.getSpotsByCategory(state.category).map { list ->
-            val visibilityFiltered = if (state.showPublicSpots) {
-                list
-            } else {
-                list.filter { !it.spot.isOtherUsersPublic(state.currentUserUid) }
+            val visibilityFiltered = list.filterNot { detail ->
+                isHiddenByPublicVisibility(
+                    spot = detail.spot,
+                    currentUserUid = state.currentUserUid,
+                    showPublicSpots = state.showPublicSpots,
+                    hiddenPublicAuthorUids = state.hiddenPublicAuthorUids
+                )
             }
             val sourceFiltered = when (state.source) {
                 "My Spots" -> visibilityFiltered.filter { it.spot.isEditableBy(state.currentUserUid) }
@@ -154,20 +181,7 @@ class MapViewModel(
             val queryFiltered = if (state.query.isBlank()) {
                 starredFiltered
             } else {
-                val q = state.query.trim().lowercase()
-                val emojiKeywords = EmojiSearchMap.getKeywordsForEmoji(q)
-                starredFiltered.filter { detail ->
-                    val spot = detail.spot
-                    val matchTags = spot.tags.any { tag ->
-                        tag.lowercase().contains(q) || emojiKeywords.any { tag.lowercase().contains(it) }
-                    }
-                    val matchCategory = spot.category.lowercase().contains(q) || emojiKeywords.any { spot.category.lowercase().contains(it) }
-                    val matchArtists = spot.artists.any { artist ->
-                        artist.lowercase().contains(q) || emojiKeywords.any { artist.lowercase().contains(it) }
-                    }
-                    val matchPhotographer = spot.photographer.lowercase().contains(q) || emojiKeywords.any { spot.photographer.lowercase().contains(it) }
-                    matchTags || matchCategory || matchArtists || matchPhotographer
-                }
+                starredFiltered.filter { detail -> matchesSearchQuery(detail.spot, state.query) }
             }
             val center = state.filterCenter
             if (center != null) {
@@ -273,6 +287,18 @@ class MapViewModel(
         filterManager.clearLocationFilter()
     }
 
+    fun toggleHiddenPublicAuthor(uid: String) {
+        filterManager.toggleHiddenPublicAuthor(uid)
+    }
+
+    fun setPublicAuthorHidden(uid: String, hidden: Boolean) {
+        filterManager.setPublicAuthorHidden(uid, hidden)
+    }
+
+    fun clearHiddenPublicAuthors() {
+        filterManager.clearHiddenPublicAuthors()
+    }
+
     private fun resolveCityCoordinate(homeCityName: String): MapPoint {
         if (homeCityName.startsWith("Custom:")) {
             try {
@@ -293,12 +319,11 @@ class MapViewModel(
         repository.getAllSpots(),
         settingsRepository.homeCity,
         settingsRepository.showPublicSpots,
-        authService.currentUserFlow.map { it?.uid }
-    ) { allSpots, homeCityName, showPublic, uid ->
-        val visibleSpots = if (showPublic) {
-            allSpots
-        } else {
-            allSpots.filterNot { it.spot.isOtherUsersPublic(uid) }
+        authService.currentUserFlow.map { it?.uid },
+        filterManager.hiddenPublicAuthorUids
+    ) { allSpots, homeCityName, showPublic, uid, hiddenUids ->
+        val visibleSpots = allSpots.filterNot { detail ->
+            isHiddenByPublicVisibility(detail.spot, uid, showPublic, hiddenUids)
         }
         if (visibleSpots.isNotEmpty()) {
             val groups = visibleSpots.groupBy { spotDetails ->

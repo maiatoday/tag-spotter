@@ -103,6 +103,8 @@ fun MapScreen(
     val selectedSource by viewModel.selectedSource.collectAsStateWithLifecycle()
     val showStarredOnly by viewModel.showStarredOnly.collectAsStateWithLifecycle()
     val showPublicSpots by viewModel.showPublicSpots.collectAsStateWithLifecycle()
+    val hiddenPublicAuthorUids by viewModel.hiddenPublicAuthorUids.collectAsStateWithLifecycle()
+    val publicPhotographers by viewModel.publicPhotographers.collectAsStateWithLifecycle()
     val currentUserUid by viewModel.currentUserUid.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val darkMapEnabled by viewModel.darkMapEnabled.collectAsStateWithLifecycle()
@@ -274,12 +276,14 @@ fun MapScreen(
         }
 
         // Floating Location/Source/Starred Filter Active Chip Row or [+ Add Filters] button
-        val hasMapActiveFilters = selectedSource != "All" || activeFilterCenter != null || showStarredOnly || searchQuery.isNotEmpty() || selectedCategory != "All"
+        val hasHiddenPhotographers = showPublicSpots && hiddenPublicAuthorUids.isNotEmpty()
+        val hasMapActiveFilters = selectedSource != "All" || activeFilterCenter != null || showStarredOnly || searchQuery.isNotEmpty() || selectedCategory != "All" || hasHiddenPhotographers
         val mapActiveFiltersCount = (if (selectedSource != "All") 1 else 0) +
                 (if (activeFilterCenter != null) 1 else 0) +
                 (if (showStarredOnly) 1 else 0) +
                 (if (searchQuery.isNotEmpty()) 1 else 0) +
-                (if (selectedCategory != "All") 1 else 0)
+                (if (selectedCategory != "All") 1 else 0) +
+                (if (hasHiddenPhotographers) 1 else 0)
 
         if (hasMapActiveFilters) {
             LazyRow(
@@ -455,6 +459,37 @@ fun MapScreen(
                     }
                 }
 
+                // Hidden Photographers Chip
+                if (hasHiddenPhotographers) {
+                    item {
+                        val count = hiddenPublicAuthorUids.size
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(16.dp))
+                                .border(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.3f), RoundedCornerShape(16.dp))
+                                .clickable { showFilterBottomSheet = true }
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = if (count == 1) "1 photographer hidden" else "$count photographers hidden",
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Clear hidden photographers filter",
+                                tint = Color.Gray,
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .clickable { viewModel.clearHiddenPublicAuthors() }
+                            )
+                        }
+                    }
+                }
+
                 // Clear All Button
                 if (mapActiveFiltersCount > 1) {
                     item {
@@ -470,6 +505,7 @@ fun MapScreen(
                                     viewModel.selectSource("All")
                                     viewModel.clearLocationFilter()
                                     viewModel.setShowStarredOnly(false)
+                                    viewModel.clearHiddenPublicAuthors()
                                 }
                                 .padding(horizontal = 8.dp, vertical = 4.dp)
                         )
@@ -681,7 +717,10 @@ fun MapScreen(
             showStarredOnly = showStarredOnly,
             onApplyStarredFilter = { viewModel.setShowStarredOnly(it) },
             showPublicSpots = showPublicSpots,
-            onApplyPublicSpotsFilter = { viewModel.setShowPublicSpots(it) }
+            onApplyPublicSpotsFilter = { viewModel.setShowPublicSpots(it) },
+            publicPhotographers = publicPhotographers,
+            onTogglePublicPhotographer = { viewModel.toggleHiddenPublicAuthor(it) },
+            onClearHiddenPhotographers = { viewModel.clearHiddenPublicAuthors() }
         )
     }
 }
