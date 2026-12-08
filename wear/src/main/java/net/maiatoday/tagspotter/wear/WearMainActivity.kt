@@ -64,6 +64,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import net.maiatoday.tagspotter.core.model.SpotDetails
+import net.maiatoday.tagspotter.wear.appfunctions.SharedPrefsWearSpotCache
+import net.maiatoday.tagspotter.wear.appfunctions.WearNearbySpotsResponseBus
 
 class WearMainActivity : ComponentActivity(), MessageClient.OnMessageReceivedListener {
 
@@ -160,11 +162,13 @@ class WearMainActivity : ComponentActivity(), MessageClient.OnMessageReceivedLis
                     isLoadingState.value = false
                     errorState.value = null
 
-                    // Cache the spots JSON in SharedPreferences
-                    val sharedPref = getSharedPreferences("tagspotter_wear_prefs", MODE_PRIVATE)
+                    // Cache the spots JSON and update timestamp in SharedPreferences
+                    val sharedPref = getSharedPreferences(SharedPrefsWearSpotCache.PREFS_NAME, MODE_PRIVATE)
                     sharedPref.edit {
-                        putString("cached_spots_json", json)
+                        putString(SharedPrefsWearSpotCache.KEY_CACHED_SPOTS_JSON, json)
+                        putLong(SharedPrefsWearSpotCache.KEY_CACHED_SPOTS_UPDATED_AT, System.currentTimeMillis())
                     }
+                    WearNearbySpotsResponseBus.publish(json)
                 } catch (e: Exception) {
                     e.printStackTrace()
                     errorState.value = getString(R.string.failed_parse_spots)

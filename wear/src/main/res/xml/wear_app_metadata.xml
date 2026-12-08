@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AppFunctionAppMetadata
+    xmlns:appfn="http://schemas.android.com/apk/res-auto"
+    appfn:displayDescription="Quick Wear OS street art spot lookup and phone handoff for TagSpotter."
+    appfn:instructions="Use TagSpotter on Wear OS for fast, glanceable street art queries on the watch. Call getNearbySpots to list nearby murals and street art spots (served from the watch cache when updated within 15 minutes, or refreshed from the paired phone otherwise). If isStale is true, mention that the list is from an older watch cache because the phone could not be reached. Call openSpotOnPhone with a spotId from getNearbySpots when the user wants full photos, notes, or directions on their paired phone." />

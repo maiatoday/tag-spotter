@@ -15,6 +15,10 @@
         <meta-data
             android:name="com.google.android.wearable.standalone"
             android:value="true" />
+
+        <property
+            android:name="android.app.appfunctions.app_metadata"
+            android:resource="@xml/wear_app_metadata" />
         <activity
             android:name=".WearMainActivity"
             android:exported="true"
@@ -47,6 +51,18 @@
             <meta-data
                 android:name="androidx.wear.tiles.PREVIEW"
                 android:resource="@drawable/tile_preview" />
+        </service>
+
+        <service
+            android:name=".appfunctions.WearTagAlongAppFunctionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_APP_FUNCTION_SERVICE">
+            <intent-filter>
+                <action android:name="android.app.appfunctions.AppFunctionService" />
+            </intent-filter>
+            <property
+                android:name="android.app.appfunctions.v2"
+                android:value="wear_tagalong_app_function_service.xml" />
         </service>
     </application>
 
