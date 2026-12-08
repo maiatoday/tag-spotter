@@ -52,6 +52,7 @@ kotlinxSerializationJson = "1.11.0"
 adk = "0.2.0"
 a2ui = "1.0.0-alpha03"
 androidxAppfunctions = "1.0.0"
+robolectric = "4.16"
 
 
 
@@ -147,6 +148,7 @@ a2ui-4k = { module = "com.contextable:a2ui-4k", version = "0.10.0" }
 androidx-appfunctions = { module = "androidx.appfunctions:appfunctions", version.ref = "androidxAppfunctions" }
 androidx-appfunctions-compiler = { module = "androidx.appfunctions:appfunctions-compiler", version.ref = "androidxAppfunctions" }
 androidx-appfunctions-testing = { module = "androidx.appfunctions:appfunctions-testing", version.ref = "androidxAppfunctions" }
+robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "androidGradlePlugin" }
