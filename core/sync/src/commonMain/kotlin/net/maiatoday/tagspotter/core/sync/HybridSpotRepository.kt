@@ -24,6 +24,12 @@ class HybridSpotRepository(
     private val syncManager: SyncManager
 ) {
     /**
+     * Currently signed-in user UID from the local repository, or null if signed out.
+     */
+    val activeUid: String?
+        get() = localRepository.activeUid
+
+    /**
      * Returns true if the current active user is allowed to edit [spot].
      */
     fun canEdit(spot: Spot): Boolean = spot.isEditableBy(localRepository.activeUid)
@@ -216,11 +222,16 @@ class HybridSpotRepository(
 
     /**
      * Appends a timestamped note to an existing spot owned by the current user.
+     *
+     * When [requireSignedInOwner] is true, the caller must be signed in (`activeUid` non-blank)
+     * and the target spot must be an [SpotOrigin.OWN] spot whose `ownerUid` strictly equals
+     * `activeUid` (unowned local spots and signed-out callers are rejected with [SpotMutationResult.NotOwner]).
      */
     suspend fun addNoteToSpot(
         uuid: String,
         noteText: String,
-        timestamp: Long
+        timestamp: Long,
+        requireSignedInOwner: Boolean = false
     ): SpotMutationResult {
         val cleanUuid = uuid.trim()
         if (cleanUuid.isBlank()) {
@@ -231,7 +242,7 @@ class HybridSpotRepository(
             return SpotMutationResult.ValidationError("Note text cannot be blank.")
         }
 
-        val local = resolveEditableLocalSpot(cleanUuid)
+        val local = resolveEditableLocalSpot(cleanUuid, requireSignedInOwner = requireSignedInOwner)
         if (local is SpotMutationResult) return local
         val existing = local as SpotDetails
 
@@ -274,7 +285,13 @@ class HybridSpotRepository(
         )
     }
 
-    private suspend fun resolveEditableLocalSpot(uuid: String): Any {
+    private suspend fun resolveEditableLocalSpot(
+        uuid: String,
+        requireSignedInOwner: Boolean = false
+    ): Any {
+        if (requireSignedInOwner && localRepository.activeUid.isNullOrBlank()) {
+            return SpotMutationResult.NotOwner
+        }
         val local = localRepository.getAllSpots().first().find { it.spot.uuid == uuid }
         if (local == null) {
             val existsRemotely = try {
@@ -284,7 +301,15 @@ class HybridSpotRepository(
             }
             return if (existsRemotely) SpotMutationResult.NotOwner else SpotMutationResult.NotFound
         }
-        if (!canEdit(local.spot)) {
+        if (requireSignedInOwner) {
+            val uid = localRepository.activeUid
+            val isStrictOwner = !uid.isNullOrBlank() &&
+                local.spot.effectiveOrigin == net.maiatoday.tagspotter.core.model.SpotOrigin.OWN &&
+                local.spot.ownerUid == uid
+            if (!isStrictOwner) {
+                return SpotMutationResult.NotOwner
+            }
+        } else if (!canEdit(local.spot)) {
             return SpotMutationResult.NotOwner
         }
         return local

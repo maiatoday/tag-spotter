@@ -18,6 +18,7 @@ import net.maiatoday.tagspotter.core.settings.SettingsRepository
 import net.maiatoday.tagspotter.core.model.SpotDetails
 import net.maiatoday.tagspotter.core.model.SpotOrigin
 import net.maiatoday.tagspotter.core.database.SpotRepository
+import net.maiatoday.tagspotter.core.location.CityCoordinateResolver
 import net.maiatoday.tagspotter.core.model.FilterCenter
 import net.maiatoday.tagspotter.core.model.LocationUtils
 import net.maiatoday.tagspotter.core.settings.FilterManager
@@ -300,19 +301,8 @@ class MapViewModel(
     }
 
     private fun resolveCityCoordinate(homeCityName: String): MapPoint {
-        if (homeCityName.startsWith("Custom:")) {
-            try {
-                val coords = homeCityName.removePrefix("Custom:").trim().split(",")
-                if (coords.size == 2) {
-                    val lat = coords[0].trim().toDouble()
-                    val lng = coords[1].trim().toDouble()
-                    return MapPoint(lat, lng)
-                }
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
-        }
-        return CITIES[homeCityName] ?: CITIES.getValue(LocationUtils.DEFAULT_CITY)
+        val (lat, lng) = CityCoordinateResolver.resolveCoordinates(homeCityName)
+        return MapPoint(lat, lng)
     }
 
     val initialMapCenter: StateFlow<MapPoint?> = combine(
@@ -351,7 +341,7 @@ class MapViewModel(
         )
 
     companion object {
-        val CITIES = LocationUtils.CITIES.mapValues { (_, coords) ->
+        val CITIES = CityCoordinateResolver.CITIES.mapValues { (_, coords) ->
             MapPoint(coords.first, coords.second)
         }
     }

@@ -32,6 +32,7 @@ kotlin {
             dependencies {
                 implementation(project(":core:model"))
                 implementation(project(":core:database"))
+                implementation(project(":core:location"))
                 implementation(project(":core:settings"))
                 implementation(project(":core:sync"))
                 implementation(project(":core:ui"))

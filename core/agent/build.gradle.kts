@@ -25,6 +25,7 @@ kotlin {
                 implementation(project(":core:database"))
                 implementation(project(":core:sync"))
                 implementation(project(":core:location"))
+                implementation(project(":core:domain"))
                 implementation(project(":core:a2ui"))
                 implementation(libs.google.adk.kotlin.core)
                 implementation(libs.kotlinx.coroutines.core)
