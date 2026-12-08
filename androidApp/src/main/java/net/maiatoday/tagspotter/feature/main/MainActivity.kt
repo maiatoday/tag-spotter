@@ -43,19 +43,25 @@ import kotlinx.coroutines.withContext
 import net.maiatoday.tagspotter.BuildConfig
 import net.maiatoday.tagspotter.R
 import net.maiatoday.tagspotter.core.database.ImportPackWorker
+import net.maiatoday.tagspotter.core.database.SpotRepository
 import net.maiatoday.tagspotter.core.sync.AuthService
 import net.maiatoday.tagspotter.core.sync.SyncManager
 import net.maiatoday.tagspotter.core.ui.theme.MyApplicationTheme
 import net.maiatoday.tagspotter.feature.tagalong.ui.TagAlongDrawerSection
 import net.maiatoday.tagspotter.feature.tagalong.ui.TagAlongScreen
 import net.maiatoday.tagspotter.feature.tagalong.ui.rememberTagAlongMenuState
+import org.koin.android.ext.android.inject
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import java.io.File
 import java.util.UUID
 
 class MainActivity : ComponentActivity() {
+  private val spotRepository: SpotRepository by inject()
+  private val authService: AuthService by inject()
+
   private var initialSpotId by mutableStateOf<Long?>(null)
+  private var isInitialSpotHandled = false
   private var initialTab by mutableStateOf<Tab?>(null)
   private var initialTabRequestId by mutableStateOf(0L)
   private var isInitialTabHandled = false
@@ -71,8 +77,9 @@ class MainActivity : ComponentActivity() {
     if (!isInitialShareHandled) {
       handleShareImageIntent(intent)
     }
-    if (intent.hasExtra("EXTRA_SPOT_ID")) {
-      initialSpotId = intent.getLongExtra("EXTRA_SPOT_ID", -1L).takeIf { it != -1L }
+    isInitialSpotHandled = savedInstanceState?.getBoolean(KEY_INITIAL_SPOT_HANDLED, false) ?: false
+    if (!isInitialSpotHandled) {
+      handleSpotIntent(intent)
     }
     isInitialTabHandled = savedInstanceState?.getBoolean(KEY_INITIAL_TAB_HANDLED, false) ?: false
     if (!isInitialTabHandled && isTagAlongIntent(intent)) {
@@ -91,7 +98,10 @@ class MainActivity : ComponentActivity() {
             initialTab = initialTab,
             initialTabRequestId = currentTabRequestId,
             sharedImageUri = sharedImageUri,
-            onNavigateToSpotHandled = { initialSpotId = null },
+            onNavigateToSpotHandled = {
+              initialSpotId = null
+              isInitialSpotHandled = true
+            },
             onInitialTabHandled = {
               if (initialTabRequestId == currentTabRequestId) {
                 initialTab = null
@@ -110,6 +120,7 @@ class MainActivity : ComponentActivity() {
 
   override fun onSaveInstanceState(outState: Bundle) {
     super.onSaveInstanceState(outState)
+    outState.putBoolean(KEY_INITIAL_SPOT_HANDLED, isInitialSpotHandled)
     outState.putBoolean(KEY_INITIAL_TAB_HANDLED, isInitialTabHandled)
     outState.putBoolean(KEY_INITIAL_SHARE_HANDLED, isInitialShareHandled)
   }
@@ -119,13 +130,32 @@ class MainActivity : ComponentActivity() {
     setIntent(intent)
     handleImportIntent(intent)
     handleShareImageIntent(intent)
-    if (intent.hasExtra("EXTRA_SPOT_ID")) {
-      initialSpotId = intent.getLongExtra("EXTRA_SPOT_ID", -1L).takeIf { it != -1L }
-    }
+    isInitialSpotHandled = false
+    handleSpotIntent(intent)
     if (isTagAlongIntent(intent)) {
       isInitialTabHandled = false
       initialTabRequestId += 1L
       initialTab = Tab.TagAlong
+    }
+  }
+
+  private fun handleSpotIntent(intent: Intent?) {
+    if (intent == null) return
+    if (intent.hasExtra(EXTRA_SPOT_ID)) {
+      val spotId = intent.getLongExtra(EXTRA_SPOT_ID, -1L).takeIf { it != -1L }
+      if (spotId != null) {
+        initialSpotId = spotId
+        return
+      }
+    }
+    val spotUuid = extractSpotUuid(intent) ?: return
+    lifecycleScope.launch(Dispatchers.IO) {
+      val resolvedId = resolveSpotIdByUuid(spotUuid, spotRepository, authService)
+      if (resolvedId != null) {
+        withContext(Dispatchers.Main) {
+          initialSpotId = resolvedId
+        }
+      }
     }
   }
 
@@ -194,9 +224,50 @@ class MainActivity : ComponentActivity() {
   }
 
   companion object {
+    const val EXTRA_SPOT_ID = "EXTRA_SPOT_ID"
+    const val EXTRA_SPOT_UUID = "EXTRA_SPOT_UUID"
+    private const val TAGSPOTTER_SCHEME = "tagspotter"
+    private const val SPOT_DEEP_LINK_HOST = "spot"
+    private const val KEY_INITIAL_SPOT_HANDLED = "initial_spot_handled"
     private const val KEY_INITIAL_TAB_HANDLED = "initial_tab_handled"
     private const val KEY_INITIAL_SHARE_HANDLED = "initial_share_handled"
     private const val MAX_SHARED_IMAGE_BYTES = 50L * 1024L * 1024L
+
+    internal fun extractSpotUuid(intent: Intent?): String? {
+      if (intent == null) return null
+      val extraUuid = intent.getStringExtra(EXTRA_SPOT_UUID)?.trim()?.takeIf { it.isNotEmpty() }
+      if (extraUuid != null) return extraUuid
+      return extractSpotUuidFromUri(intent.data?.toString())
+    }
+
+    internal fun extractSpotUuidFromUri(uriString: String?): String? {
+      if (uriString.isNullOrBlank()) return null
+      val prefix = "$TAGSPOTTER_SCHEME://$SPOT_DEEP_LINK_HOST/"
+      if (!uriString.startsWith(prefix, ignoreCase = true)) return null
+      val remainder = uriString.substring(prefix.length)
+        .substringBefore('?')
+        .substringBefore('#')
+      val segment = remainder.substringBefore('/').trim()
+      return segment.takeIf { it.isNotEmpty() }
+    }
+
+    internal suspend fun resolveSpotIdByUuid(
+      uuid: String,
+      spotRepository: SpotRepository,
+      authService: AuthService? = null
+    ): Long? {
+      val trimmedUuid = uuid.trim()
+      if (trimmedUuid.isEmpty()) return null
+      return runCatching {
+        if (spotRepository.activeUid == null && authService != null) {
+          spotRepository.activeUid = authService.currentUserFlow.first()?.uid
+        }
+        spotRepository.getAllSpots().first()
+          .firstOrNull { it.spot.uuid == trimmedUuid }
+          ?.spot
+          ?.id
+      }.getOrNull()
+    }
   }
 
   private fun getFileName(uri: Uri): String? {
@@ -225,6 +296,7 @@ class MainActivity : ComponentActivity() {
   private fun handleImportIntent(intent: Intent?) {
     if (intent == null || intent.action != Intent.ACTION_VIEW) return
     val uri = intent.data ?: return
+    if (uri.scheme == TAGSPOTTER_SCHEME) return
 
     val fileName = getFileName(uri)
     val isFileScheme = uri.scheme == "file"

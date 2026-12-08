@@ -285,4 +285,17 @@ class SettingsViewModel(
             settingsRepository.updateArtistRecognitionEnabled(enabled)
         }
     }
+
+    val allowAppFunctionsPrivateSpots: StateFlow<Boolean> = settingsRepository.allowAppFunctionsPrivateSpots
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = false
+        )
+
+    fun updateAllowAppFunctionsPrivateSpots(allow: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.updateAllowAppFunctionsPrivateSpots(allow)
+        }
+    }
 }

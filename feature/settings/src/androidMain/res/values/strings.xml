@@ -36,4 +36,10 @@
     <string name="gemini_api_key_placeholder">AIzaSy…</string>
     <string name="content_desc_hide_api_key">Hide API Key</string>
     <string name="content_desc_show_api_key">Show API Key</string>
+
+    <!-- AI Assistant Privacy (Android AppFunctions) -->
+    <string name="assistant_privacy_title">AI Assistant Privacy</string>
+    <string name="assistant_privacy_desc">Control what spots external AI assistants (like Gemini) can access on this device.</string>
+    <string name="allow_app_functions_private_spots_title">Include Private Spots</string>
+    <string name="allow_app_functions_private_spots_desc">External AI assistants (like Gemini) can only see public spots unless this is enabled.</string>
 </resources>

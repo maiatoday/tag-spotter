@@ -1021,6 +1021,77 @@ fun SettingsScreen(
                         }
                     }
                 }
+
+                // AI Assistant Privacy Card (Only shown on Android API 36+ where AppFunctions is supported)
+                if (isAppFunctionsSupported()) {
+                    Spacer(modifier = Modifier.height(16.dp))
+                    val allowAppFunctionsPrivateSpots by viewModel.allowAppFunctionsPrivateSpots.collectAsStateWithLifecycle()
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f), RoundedCornerShape(16.dp)),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surface
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(20.dp)
+                        ) {
+                            Text(
+                                text = stringResource(SettingsRes.string.assistant_privacy_title),
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = stringResource(SettingsRes.string.assistant_privacy_desc),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color.Gray
+                            )
+                            Spacer(modifier = Modifier.height(16.dp))
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .toggleable(
+                                        value = allowAppFunctionsPrivateSpots,
+                                        role = Role.Switch,
+                                        onValueChange = { isChecked ->
+                                            viewModel.updateAllowAppFunctionsPrivateSpots(isChecked)
+                                        }
+                                    ),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                    Text(
+                                        text = stringResource(SettingsRes.string.allow_app_functions_private_spots_title),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Text(
+                                        text = stringResource(SettingsRes.string.allow_app_functions_private_spots_desc),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = Color.Gray
+                                    )
+                                }
+                                Switch(
+                                    checked = allowAppFunctionsPrivateSpots,
+                                    onCheckedChange = null,
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = MaterialTheme.colorScheme.primary,
+                                        checkedTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+                                        uncheckedThumbColor = Color.Gray,
+                                        uncheckedTrackColor = Color.DarkGray
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }

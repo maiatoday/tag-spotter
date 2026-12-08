@@ -41,6 +41,11 @@ class WasmSettingsRepository(
     private val _geminiApiKey = MutableStateFlow(secureStorage.getString("gemini_api_key", ""))
     override val geminiApiKey: Flow<String> = _geminiApiKey.asStateFlow()
 
+    private val _allowAppFunctionsPrivateSpots = MutableStateFlow(
+        settings.getBoolean("allow_app_functions_private_spots", false)
+    )
+    override val allowAppFunctionsPrivateSpots: Flow<Boolean> = _allowAppFunctionsPrivateSpots.asStateFlow()
+
     override suspend fun updatePhotographerName(name: String) {
         settings.putString("photographer_name", name)
         _photographerName.value = name
@@ -74,5 +79,10 @@ class WasmSettingsRepository(
     override suspend fun updateGeminiApiKey(key: String) {
         secureStorage.putString("gemini_api_key", key)
         _geminiApiKey.value = key
+    }
+
+    override suspend fun updateAllowAppFunctionsPrivateSpots(allow: Boolean) {
+        settings.putBoolean("allow_app_functions_private_spots", allow)
+        _allowAppFunctionsPrivateSpots.value = allow
     }
 }

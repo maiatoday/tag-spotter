@@ -88,5 +88,17 @@ class FakeSettingsRepositoryTest {
 
             cancelAndConsumeRemainingEvents()
         }
+
+        repo.allowAppFunctionsPrivateSpots.test {
+            assertFalse(awaitItem())
+
+            repo.updateAllowAppFunctionsPrivateSpots(true)
+            assertTrue(awaitItem())
+
+            repo.updateAllowAppFunctionsPrivateSpots(false)
+            assertFalse(awaitItem())
+
+            cancelAndConsumeRemainingEvents()
+        }
     }
 }

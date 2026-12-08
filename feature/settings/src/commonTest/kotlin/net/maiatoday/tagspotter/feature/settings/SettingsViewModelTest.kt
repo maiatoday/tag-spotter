@@ -396,4 +396,26 @@ class SettingsViewModelTest {
             syncManager.savedProfiles.last()
         )
     }
+
+    @Test
+    fun allowAppFunctionsPrivateSpotsDefaultsFalseAndPersistsUpdates() = runTest {
+        val viewModel = SettingsViewModel(
+            settingsRepository,
+            spotRepository,
+            authService,
+            syncManager,
+            net.maiatoday.tagspotter.core.ai.UnsupportedAiRecognitionService()
+        )
+        backgroundScope.launch(testDispatcher) {
+            viewModel.allowAppFunctionsPrivateSpots.collect {}
+        }
+
+        assertFalse(viewModel.allowAppFunctionsPrivateSpots.value)
+
+        viewModel.updateAllowAppFunctionsPrivateSpots(true)
+        assertTrue(viewModel.allowAppFunctionsPrivateSpots.value)
+
+        viewModel.updateAllowAppFunctionsPrivateSpots(false)
+        assertFalse(viewModel.allowAppFunctionsPrivateSpots.value)
+    }
 }

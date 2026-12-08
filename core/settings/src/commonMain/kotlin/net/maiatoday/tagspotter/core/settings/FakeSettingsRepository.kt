@@ -8,7 +8,8 @@ import kotlinx.coroutines.flow.asStateFlow
 class FakeSettingsRepository(
     initialName: String = "",
     initialHomeCity: String = "Berlin",
-    initialThemeMode: ThemeMode = ThemeMode.SYSTEM
+    initialThemeMode: ThemeMode = ThemeMode.SYSTEM,
+    initialAllowAppFunctionsPrivateSpots: Boolean = false
 ) : SettingsRepository {
     private val _themeMode = MutableStateFlow(initialThemeMode)
     override val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
@@ -40,6 +41,9 @@ class FakeSettingsRepository(
     private val _geminiApiKey = MutableStateFlow("")
     override val geminiApiKey: Flow<String> = _geminiApiKey.asStateFlow()
 
+    private val _allowAppFunctionsPrivateSpots = MutableStateFlow(initialAllowAppFunctionsPrivateSpots)
+    override val allowAppFunctionsPrivateSpots: Flow<Boolean> = _allowAppFunctionsPrivateSpots.asStateFlow()
+
     override suspend fun updatePhotographerName(name: String) {
         _photographerName.value = name
     }
@@ -68,5 +72,9 @@ class FakeSettingsRepository(
 
     override suspend fun updateGeminiApiKey(key: String) {
         _geminiApiKey.value = key
+    }
+
+    override suspend fun updateAllowAppFunctionsPrivateSpots(allow: Boolean) {
+        _allowAppFunctionsPrivateSpots.value = allow
     }
 }

@@ -78,6 +78,7 @@ class DataStoreSettingsRepository(
 
         val DARK_MAP_ENABLED = booleanPreferencesKey("dark_map_enabled")
         val ARTIST_RECOGNITION_ENABLED = booleanPreferencesKey("artist_recognition_enabled")
+        val ALLOW_APP_FUNCTIONS_PRIVATE_SPOTS = booleanPreferencesKey("allow_app_functions_private_spots")
     }
 
     override val photographerName: Flow<String> = dataStore.data
@@ -152,6 +153,18 @@ class DataStoreSettingsRepository(
             preferences[ARTIST_RECOGNITION_ENABLED] ?: true
         }
 
+    override val allowAppFunctionsPrivateSpots: Flow<Boolean> = dataStore.data
+        .catch { exception ->
+            if (exception is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw exception
+            }
+        }
+        .map { preferences ->
+            preferences[ALLOW_APP_FUNCTIONS_PRIVATE_SPOTS] ?: false
+        }
+
     override suspend fun updatePhotographerName(name: String) {
         dataStore.edit { preferences ->
             preferences[PHOTOGRAPHER_NAME] = name
@@ -185,6 +198,12 @@ class DataStoreSettingsRepository(
     override suspend fun updateArtistRecognitionEnabled(enabled: Boolean) {
         dataStore.edit { preferences ->
             preferences[ARTIST_RECOGNITION_ENABLED] = enabled
+        }
+    }
+
+    override suspend fun updateAllowAppFunctionsPrivateSpots(allow: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[ALLOW_APP_FUNCTIONS_PRIVATE_SPOTS] = allow
         }
     }
 }

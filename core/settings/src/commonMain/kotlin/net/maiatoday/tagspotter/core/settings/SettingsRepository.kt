@@ -2,6 +2,7 @@ package net.maiatoday.tagspotter.core.settings
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOf
 
 enum class ThemeMode {
     SYSTEM,
@@ -28,4 +29,8 @@ interface SettingsRepository {
     suspend fun updateArtistRecognitionEnabled(enabled: Boolean)
     val geminiApiKey: Flow<String>
     suspend fun updateGeminiApiKey(key: String)
+
+    val allowAppFunctionsPrivateSpots: Flow<Boolean>
+        get() = flowOf(false)
+    suspend fun updateAllowAppFunctionsPrivateSpots(allow: Boolean) {}
 }

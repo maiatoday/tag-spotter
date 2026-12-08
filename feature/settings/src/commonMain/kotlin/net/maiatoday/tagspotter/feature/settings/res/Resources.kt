@@ -40,6 +40,10 @@ object SettingsStrings {
     val gemini_api_key_placeholder: StringResource = Res.string.gemini_api_key_placeholder
     val content_desc_hide_api_key: StringResource = Res.string.content_desc_hide_api_key
     val content_desc_show_api_key: StringResource = Res.string.content_desc_show_api_key
+    val assistant_privacy_title: StringResource = Res.string.assistant_privacy_title
+    val assistant_privacy_desc: StringResource = Res.string.assistant_privacy_desc
+    val allow_app_functions_private_spots_title: StringResource = Res.string.allow_app_functions_private_spots_title
+    val allow_app_functions_private_spots_desc: StringResource = Res.string.allow_app_functions_private_spots_desc
 }
 
 @Composable

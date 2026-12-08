@@ -29,6 +29,7 @@ class DataStoreSettingsRepositoryTest {
 
         assertFalse(repository.darkMapEnabled.first())
         assertTrue(repository.artistRecognitionEnabled.first())
+        assertFalse(repository.allowAppFunctionsPrivateSpots.first())
         assertEquals(ThemeMode.SYSTEM, repository.themeMode.value)
     }
 
@@ -53,6 +54,12 @@ class DataStoreSettingsRepositoryTest {
 
         repository.updateArtistRecognitionEnabled(false)
         assertFalse(repository.artistRecognitionEnabled.first())
+
+        repository.updateAllowAppFunctionsPrivateSpots(true)
+        assertTrue(repository.allowAppFunctionsPrivateSpots.first())
+
+        repository.updateAllowAppFunctionsPrivateSpots(false)
+        assertFalse(repository.allowAppFunctionsPrivateSpots.first())
     }
 
     @Test
