@@ -25,7 +25,7 @@ kotlin {
         commonMain.dependencies {
             implementation(project(":core:model"))
             implementation(project(":core:database"))
-            implementation(project(":core:sync"))
+            api(project(":core:sync"))
             implementation(project(":core:location"))
             implementation(project(":core:settings"))
             implementation(libs.kotlinx.coroutines.core)

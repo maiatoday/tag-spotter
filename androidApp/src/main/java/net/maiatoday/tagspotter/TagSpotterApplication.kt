@@ -13,6 +13,7 @@ import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
 import com.google.adk.kt.runners.Runner
+import net.maiatoday.tagspotter.appfunctions.AndroidAppFunctionAuthSyncBridge
 import net.maiatoday.tagspotter.appfunctions.AndroidAppFunctionIntentFactory
 import net.maiatoday.tagspotter.core.a2ui.engine.getJetpackHybridCatalogSchemaJson
 import net.maiatoday.tagspotter.core.agent.ChatTitleGenerator
@@ -20,6 +21,7 @@ import net.maiatoday.tagspotter.core.agent.createAndroidChatTitleGenerator
 import net.maiatoday.tagspotter.core.agent.createAndroidTagAlongRunner
 import net.maiatoday.tagspotter.core.domain.domainModule
 import net.maiatoday.tagspotter.core.location.LocationProvider
+import net.maiatoday.tagspotter.feature.appfunctions.AppFunctionAuthSyncBridge
 import net.maiatoday.tagspotter.feature.appfunctions.AppFunctionIntentFactory
 import net.maiatoday.tagspotter.feature.main.initKoin
 import net.maiatoday.tagspotter.feature.tagalong.di.tagalongModule
@@ -67,6 +69,13 @@ val androidAgentModule = module {
 val androidAppFunctionsModule = module {
     single<AppFunctionIntentFactory> {
         AndroidAppFunctionIntentFactory(context = androidContext())
+    }
+    single<AppFunctionAuthSyncBridge> {
+        AndroidAppFunctionAuthSyncBridge(
+            spotRepository = get(),
+            authService = get(),
+            syncManager = get()
+        )
     }
 }
 

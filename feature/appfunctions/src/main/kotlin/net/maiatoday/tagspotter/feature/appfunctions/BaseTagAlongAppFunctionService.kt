@@ -1,11 +1,16 @@
 package net.maiatoday.tagspotter.feature.appfunctions
 
 import androidx.annotation.RequiresApi
+import androidx.appfunctions.AppFunctionAccessLevel
 import androidx.appfunctions.AppFunctionDeclaration
+import androidx.appfunctions.AppFunctionDeniedException
 import androidx.appfunctions.AppFunctionElementNotFoundException
 import androidx.appfunctions.AppFunctionInvalidArgumentException
+import androidx.appfunctions.AppFunctionPermissionRequiredException
 import androidx.appfunctions.AppFunctionService
 import androidx.appfunctions.AppFunctionServiceEntryPoint
+import androidx.appfunctions.ExperimentalAppFunctionsApi
+import androidx.appfunctions.metadata.AppFunctionMetadata
 import kotlinx.coroutines.flow.first
 import net.maiatoday.tagspotter.core.domain.ArtistArtwork
 import net.maiatoday.tagspotter.core.domain.ArtistBio
@@ -16,6 +21,7 @@ import net.maiatoday.tagspotter.core.domain.TourStop
 import net.maiatoday.tagspotter.core.domain.WalkingRouteResult
 import net.maiatoday.tagspotter.core.domain.WalkingRouteStop
 import net.maiatoday.tagspotter.core.settings.SettingsRepository
+import net.maiatoday.tagspotter.core.sync.SpotMutationResult
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
@@ -33,6 +39,7 @@ abstract class BaseTagAlongAppFunctionService : AppFunctionService(), KoinCompon
     private val streetArtOperations: StreetArtOperations by inject()
     private val settingsRepository: SettingsRepository by inject()
     private val intentFactory: AppFunctionIntentFactory by inject()
+    private val authSyncBridge: AppFunctionAuthSyncBridge by inject()
 
     /**
      * Finds nearby street art spots around the provided coordinates, the device's current GPS
@@ -205,6 +212,70 @@ abstract class BaseTagAlongAppFunctionService : AppFunctionService(), KoinCompon
             pendingIntent = intentFactory.createOpenTagAlongIntent(),
             description = "Open TagAlong street art guide in TagSpotter"
         )
+    }
+
+    /**
+     * Appends a timestamped note to an existing street art spot owned by the currently signed-in
+     * TagSpotter account, saving it locally and triggering a best-effort background cloud sync.
+     *
+     * Requires the user to be signed into TagSpotter and to strictly own the target spot.
+     *
+     * @param spotUuid Unique UUID of the street art spot to annotate (must not be blank).
+     * @param noteText Note text to append to the street art spot (must not be blank).
+     * @return Confirmation containing the target spot UUID and newly created note ID.
+     */
+    @OptIn(ExperimentalAppFunctionsApi::class)
+    @AppFunctionAccessLevel(
+        level = AppFunctionMetadata.ACCESS_LEVEL_SYSTEM,
+        isCompatEnforcementEnabled = false
+    )
+    @AppFunctionDeclaration(isDescribedByKDoc = true)
+    suspend fun addNoteToSpot(
+        spotUuid: String,
+        noteText: String
+    ): AppAddNoteResult {
+        val trimmedUuid = spotUuid.trim()
+        if (trimmedUuid.isEmpty()) {
+            throw AppFunctionInvalidArgumentException("spotUuid must not be blank.")
+        }
+        val trimmedNote = noteText.trim()
+        if (trimmedNote.isEmpty()) {
+            throw AppFunctionInvalidArgumentException("noteText must not be blank.")
+        }
+
+        val activeUid = authSyncBridge.hydrateActiveUid()?.takeIf { it.isNotBlank() }
+        if (activeUid == null || streetArtOperations.activeUid.isNullOrBlank()) {
+            throw AppFunctionPermissionRequiredException(
+                "Sign in to TagSpotter to add notes to your spots."
+            )
+        }
+
+        return when (
+            val result = streetArtOperations.addNoteToSpot(
+                spotUuid = trimmedUuid,
+                noteText = trimmedNote,
+                requireSignedInOwner = true
+            )
+        ) {
+            is SpotMutationResult.Success -> {
+                val noteId = result.noteId
+                    ?: throw AppFunctionInvalidArgumentException("Note could not be persisted.")
+                runCatching { authSyncBridge.triggerBackgroundSync() }
+                AppAddNoteResult(
+                    spotUuid = result.spotUuid,
+                    noteId = noteId
+                )
+            }
+            SpotMutationResult.NotFound -> throw AppFunctionElementNotFoundException(
+                "No street art spot found for UUID '$trimmedUuid'."
+            )
+            SpotMutationResult.NotOwner -> throw AppFunctionDeniedException(
+                "You can only add notes to street art spots owned by your signed-in TagSpotter account."
+            )
+            is SpotMutationResult.ValidationError -> throw AppFunctionInvalidArgumentException(
+                result.message
+            )
+        }
     }
 
     private fun validateCoordinates(latitude: Double?, longitude: Double?, label: String) {

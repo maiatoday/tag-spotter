@@ -180,3 +180,15 @@ data class AppUiHandoffResult(
     val pendingIntent: PendingIntent,
     val description: String
 )
+
+/**
+ * Result of appending a timestamped note to a street art spot owned by the signed-in user.
+ *
+ * @property spotUuid Unique UUID of the street art spot the note was appended to.
+ * @property noteId Local identifier of the newly created note.
+ */
+@AppFunctionSerializable(isDescribedByKDoc = true)
+data class AppAddNoteResult(
+    val spotUuid: String,
+    val noteId: Long
+)

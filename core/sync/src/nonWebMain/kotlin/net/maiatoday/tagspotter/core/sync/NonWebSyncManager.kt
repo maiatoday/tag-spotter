@@ -57,9 +57,10 @@ class NonWebSyncManager(
     private val TAG = "NonWebSyncManager"
 
     override suspend fun syncNow() {
-        platformLog(TAG, "syncNow called. activeUserId: $activeUserId, isSyncing: ${_isSyncing.value}")
-        val userId = activeUserId ?: run {
-            platformLog(TAG, "syncNow: activeUserId is null, syncing public spots only")
+        val resolvedUserId = activeUserId ?: repository.activeUid?.takeIf { it.isNotBlank() }
+        platformLog(TAG, "syncNow called. activeUserId: $activeUserId, resolvedUserId: $resolvedUserId, isSyncing: ${_isSyncing.value}")
+        val userId = resolvedUserId ?: run {
+            platformLog(TAG, "syncNow: no active user, syncing public spots only")
             syncPublicSpots()
             return
         }
@@ -82,7 +83,7 @@ class NonWebSyncManager(
             val spotsCollection = currentFirestore.collection("spots")
 
             // 0. Sync user profile settings (photographerName, homeCity)
-            syncUserProfileInternal(userId, isStillActive = { activeUserId == userId })
+            syncUserProfileInternal(userId, isStillActive = { (activeUserId ?: repository.activeUid) == userId })
 
             // 1. Push stage: find all unsynced OWN local spots (IMPORTED & PUBLIC_CACHE excluded by DAO)
             val unsyncedSpots = repository.getUnsyncedSpots()

@@ -4,8 +4,10 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import androidx.appfunctions.AppFunctionData
+import androidx.appfunctions.AppFunctionDeniedException
 import androidx.appfunctions.AppFunctionElementNotFoundException
 import androidx.appfunctions.AppFunctionInvalidArgumentException
+import androidx.appfunctions.AppFunctionPermissionRequiredException
 import androidx.appfunctions.AppFunctionSearchSpec
 import androidx.appfunctions.ExecuteAppFunctionRequest
 import androidx.appfunctions.ExecuteAppFunctionResponse
@@ -59,6 +61,7 @@ class TagAlongAppFunctionServiceTest {
     private lateinit var locationProvider: FakeLocationProvider
     private lateinit var spotRepository: FakeSpotRepository
     private lateinit var intentFactory: FakeAppFunctionIntentFactory
+    private lateinit var authSyncBridge: FakeAppFunctionAuthSyncBridge
 
     private val publicSpotBerlin = createSpot(
         id = 1L,
@@ -99,7 +102,24 @@ class TagAlongAppFunctionServiceTest {
         isPublic = false,
         imagePath = "/data/user/0/net.maiatoday.tagspotter/files/secret.jpg",
         thumbnailPath = "/data/user/0/net.maiatoday.tagspotter/files/thumbs/secret.jpg",
-        remoteThumbnailUrl = "https://cdn.example.com/secret.jpg"
+        remoteThumbnailUrl = "https://cdn.example.com/secret.jpg",
+        ownerUid = "owner-uid-1"
+    )
+
+    private val otherUsersPublicSpot = createSpot(
+        id = 4L,
+        uuid = "spot-other-owner",
+        title = "Community Mural",
+        artists = listOf("GuestArtist"),
+        lat = 48.8566,
+        lon = 2.3522,
+        tags = listOf("mural"),
+        isPublic = true,
+        imagePath = "",
+        thumbnailPath = "",
+        remoteThumbnailUrl = "https://cdn.example.com/community.jpg",
+        ownerUid = "other-uid-99",
+        origin = SpotOrigin.PUBLIC_CACHE
     )
 
     @Before
@@ -108,9 +128,10 @@ class TagAlongAppFunctionServiceTest {
         settingsRepository = FakeSettingsRepository(homeCity = "Berlin", allowPrivate = false)
         locationProvider = FakeLocationProvider(currentLocation = null)
         spotRepository = FakeSpotRepository(
-            listOf(publicSpotBerlin, publicSpotLocalImageOnly, privateSpotBerlin)
+            listOf(publicSpotBerlin, publicSpotLocalImageOnly, privateSpotBerlin, otherUsersPublicSpot)
         )
         intentFactory = FakeAppFunctionIntentFactory(context)
+        authSyncBridge = FakeAppFunctionAuthSyncBridge(spotRepository)
 
         val hybridRepo = HybridSpotRepository(
             localRepository = spotRepository,
@@ -128,6 +149,7 @@ class TagAlongAppFunctionServiceTest {
                     single<SettingsRepository> { settingsRepository }
                     single { operations }
                     single<AppFunctionIntentFactory> { intentFactory }
+                    single<AppFunctionAuthSyncBridge> { authSyncBridge }
                 }
             )
         }
@@ -153,7 +175,8 @@ class TagAlongAppFunctionServiceTest {
                 TagAlongAppFunctionService.FUNCTION_ID_CREATE_GOOGLE_MAPS_WALKING_ROUTE,
                 TagAlongAppFunctionService.FUNCTION_ID_GET_ARTIST_BIO,
                 TagAlongAppFunctionService.FUNCTION_ID_OPEN_SPOT_IN_APP,
-                TagAlongAppFunctionService.FUNCTION_ID_OPEN_TAG_ALONG
+                TagAlongAppFunctionService.FUNCTION_ID_OPEN_TAG_ALONG,
+                TagAlongAppFunctionService.FUNCTION_ID_ADD_NOTE_TO_SPOT
             ),
             discoveredIds
         )
@@ -479,6 +502,182 @@ class TagAlongAppFunctionServiceTest {
         assertTrue(intentFactory.openTagAlongCalled)
     }
 
+    @Test
+    fun addNoteToSpot_signedOut_throwsPermissionRequiredException() = runTest {
+        authSyncBridge.signedInUid = null
+        val manager = appFunctionTestRule.getAppFunctionManager()
+        val params = paramBuilder(TagAlongAppFunctionService.FUNCTION_ID_ADD_NOTE_TO_SPOT)
+            .setString("spotUuid", privateSpotBerlin.spot.uuid)
+            .setString("noteText", "Fresh paint spotted today")
+            .build()
+
+        val response = manager.executeAppFunction(
+            ExecuteAppFunctionRequest(
+                targetPackageName = context.packageName,
+                functionIdentifier = TagAlongAppFunctionService.FUNCTION_ID_ADD_NOTE_TO_SPOT,
+                functionParameters = params
+            )
+        )
+
+        assertTrue(response is ExecuteAppFunctionResponse.Error)
+        val error = (response as ExecuteAppFunctionResponse.Error).error
+        assertTrue(error is AppFunctionPermissionRequiredException)
+        assertTrue(error.errorMessage?.contains("Sign in to TagSpotter") == true)
+        assertEquals(0, spotRepository.savedNotes.size)
+        assertEquals(0, authSyncBridge.syncTriggerCount)
+    }
+
+    @Test
+    fun addNoteToSpot_nonOwnedSpot_throwsDeniedException() = runTest {
+        authSyncBridge.signedInUid = "owner-uid-1"
+        val manager = appFunctionTestRule.getAppFunctionManager()
+
+        // 1. Another user's public spot
+        val otherOwnerParams = paramBuilder(TagAlongAppFunctionService.FUNCTION_ID_ADD_NOTE_TO_SPOT)
+            .setString("spotUuid", otherUsersPublicSpot.spot.uuid)
+            .setString("noteText", "Cannot edit someone else's spot")
+            .build()
+        val otherOwnerResponse = manager.executeAppFunction(
+            ExecuteAppFunctionRequest(
+                targetPackageName = context.packageName,
+                functionIdentifier = TagAlongAppFunctionService.FUNCTION_ID_ADD_NOTE_TO_SPOT,
+                functionParameters = otherOwnerParams
+            )
+        )
+        assertTrue(otherOwnerResponse is ExecuteAppFunctionResponse.Error)
+        assertTrue((otherOwnerResponse as ExecuteAppFunctionResponse.Error).error is AppFunctionDeniedException)
+
+        // 2. Unowned local spot (ownerUid == null) must also be rejected under strict ownership
+        val unownedParams = paramBuilder(TagAlongAppFunctionService.FUNCTION_ID_ADD_NOTE_TO_SPOT)
+            .setString("spotUuid", publicSpotBerlin.spot.uuid)
+            .setString("noteText", "Cannot edit unowned local spot")
+            .build()
+        val unownedResponse = manager.executeAppFunction(
+            ExecuteAppFunctionRequest(
+                targetPackageName = context.packageName,
+                functionIdentifier = TagAlongAppFunctionService.FUNCTION_ID_ADD_NOTE_TO_SPOT,
+                functionParameters = unownedParams
+            )
+        )
+        assertTrue(unownedResponse is ExecuteAppFunctionResponse.Error)
+        assertTrue((unownedResponse as ExecuteAppFunctionResponse.Error).error is AppFunctionDeniedException)
+
+        assertEquals(0, spotRepository.savedNotes.size)
+        assertEquals(0, authSyncBridge.syncTriggerCount)
+    }
+
+    @Test
+    fun addNoteToSpot_unknownUuid_throwsElementNotFoundException() = runTest {
+        authSyncBridge.signedInUid = "owner-uid-1"
+        val manager = appFunctionTestRule.getAppFunctionManager()
+        val params = paramBuilder(TagAlongAppFunctionService.FUNCTION_ID_ADD_NOTE_TO_SPOT)
+            .setString("spotUuid", "does-not-exist-uuid")
+            .setString("noteText", "Note for missing spot")
+            .build()
+
+        val response = manager.executeAppFunction(
+            ExecuteAppFunctionRequest(
+                targetPackageName = context.packageName,
+                functionIdentifier = TagAlongAppFunctionService.FUNCTION_ID_ADD_NOTE_TO_SPOT,
+                functionParameters = params
+            )
+        )
+
+        assertTrue(response is ExecuteAppFunctionResponse.Error)
+        assertTrue((response as ExecuteAppFunctionResponse.Error).error is AppFunctionElementNotFoundException)
+        assertEquals(0, spotRepository.savedNotes.size)
+        assertEquals(0, authSyncBridge.syncTriggerCount)
+    }
+
+    @Test
+    fun addNoteToSpot_blankNote_throwsInvalidArgumentException() = runTest {
+        authSyncBridge.signedInUid = "owner-uid-1"
+        val manager = appFunctionTestRule.getAppFunctionManager()
+        val params = paramBuilder(TagAlongAppFunctionService.FUNCTION_ID_ADD_NOTE_TO_SPOT)
+            .setString("spotUuid", privateSpotBerlin.spot.uuid)
+            .setString("noteText", "   ")
+            .build()
+
+        val response = manager.executeAppFunction(
+            ExecuteAppFunctionRequest(
+                targetPackageName = context.packageName,
+                functionIdentifier = TagAlongAppFunctionService.FUNCTION_ID_ADD_NOTE_TO_SPOT,
+                functionParameters = params
+            )
+        )
+
+        assertTrue(response is ExecuteAppFunctionResponse.Error)
+        assertTrue((response as ExecuteAppFunctionResponse.Error).error is AppFunctionInvalidArgumentException)
+        assertEquals(0, spotRepository.savedNotes.size)
+        assertEquals(0, authSyncBridge.syncTriggerCount)
+    }
+
+    @Test
+    fun addNoteToSpot_signedInOwner_hydratesUidSavesNoteAndTriggersBackgroundSync() = runTest {
+        // Simulate cold start: spotRepository.activeUid starts null before auth hydration
+        assertNull(spotRepository.activeUid)
+        authSyncBridge.signedInUid = "owner-uid-1"
+
+        val manager = appFunctionTestRule.getAppFunctionManager()
+        val params = paramBuilder(TagAlongAppFunctionService.FUNCTION_ID_ADD_NOTE_TO_SPOT)
+            .setString("spotUuid", privateSpotBerlin.spot.uuid)
+            .setString("noteText", "  Still vibrant after rain!  ")
+            .build()
+
+        val response = manager.executeAppFunction(
+            ExecuteAppFunctionRequest(
+                targetPackageName = context.packageName,
+                functionIdentifier = TagAlongAppFunctionService.FUNCTION_ID_ADD_NOTE_TO_SPOT,
+                functionParameters = params
+            )
+        )
+
+        assertTrue(response is ExecuteAppFunctionResponse.Success)
+        val result = (response as ExecuteAppFunctionResponse.Success)
+            .returnValue
+            .getAppFunctionData(ExecuteAppFunctionResponse.Success.PROPERTY_RETURN_VALUE)!!
+            .deserialize(AppAddNoteResult::class.java)
+
+        assertEquals(privateSpotBerlin.spot.uuid, result.spotUuid)
+        assertEquals(101L, result.noteId)
+        assertEquals("owner-uid-1", spotRepository.activeUid)
+        assertEquals(1, spotRepository.savedNotes.size)
+        assertEquals(privateSpotBerlin.spot.id, spotRepository.savedNotes.first().first)
+        assertEquals("Still vibrant after rain!", spotRepository.savedNotes.first().second)
+        assertEquals(1, authSyncBridge.syncTriggerCount)
+    }
+
+    @Test
+    fun addNoteToSpot_syncTriggerFailure_stillSucceedsLocally() = runTest {
+        authSyncBridge.signedInUid = "owner-uid-1"
+        authSyncBridge.throwOnSync = true
+
+        val manager = appFunctionTestRule.getAppFunctionManager()
+        val params = paramBuilder(TagAlongAppFunctionService.FUNCTION_ID_ADD_NOTE_TO_SPOT)
+            .setString("spotUuid", privateSpotBerlin.spot.uuid)
+            .setString("noteText", "Saved offline")
+            .build()
+
+        val response = manager.executeAppFunction(
+            ExecuteAppFunctionRequest(
+                targetPackageName = context.packageName,
+                functionIdentifier = TagAlongAppFunctionService.FUNCTION_ID_ADD_NOTE_TO_SPOT,
+                functionParameters = params
+            )
+        )
+
+        assertTrue(response is ExecuteAppFunctionResponse.Success)
+        val result = (response as ExecuteAppFunctionResponse.Success)
+            .returnValue
+            .getAppFunctionData(ExecuteAppFunctionResponse.Success.PROPERTY_RETURN_VALUE)!!
+            .deserialize(AppAddNoteResult::class.java)
+
+        assertEquals(privateSpotBerlin.spot.uuid, result.spotUuid)
+        assertEquals(101L, result.noteId)
+        assertEquals(1, spotRepository.savedNotes.size)
+        assertEquals(1, authSyncBridge.syncTriggerCount)
+    }
+
     private fun createSpot(
         id: Long,
         uuid: String,
@@ -490,7 +689,9 @@ class TagAlongAppFunctionServiceTest {
         isPublic: Boolean,
         imagePath: String,
         thumbnailPath: String,
-        remoteThumbnailUrl: String
+        remoteThumbnailUrl: String,
+        ownerUid: String? = null,
+        origin: SpotOrigin = SpotOrigin.OWN
     ): SpotDetails = SpotDetails(
         spot = Spot(
             id = id,
@@ -503,7 +704,8 @@ class TagAlongAppFunctionServiceTest {
             category = "mural",
             status = "active",
             artists = artists,
-            origin = SpotOrigin.OWN,
+            origin = origin,
+            ownerUid = ownerUid,
             isPublic = isPublic
         ),
         images = listOf(
@@ -555,6 +757,26 @@ class TagAlongAppFunctionServiceTest {
         }
     }
 
+    private class FakeAppFunctionAuthSyncBridge(
+        private val spotRepository: FakeSpotRepository
+    ) : AppFunctionAuthSyncBridge {
+        var signedInUid: String? = null
+        var syncTriggerCount: Int = 0
+        var throwOnSync: Boolean = false
+
+        override suspend fun hydrateActiveUid(): String? {
+            spotRepository.activeUid = signedInUid
+            return signedInUid
+        }
+
+        override fun triggerBackgroundSync() {
+            syncTriggerCount += 1
+            if (throwOnSync) {
+                throw IllegalStateException("Offline: background sync unavailable")
+            }
+        }
+    }
+
     private class FakeLocationProvider(
         var currentLocation: LocationData? = null
     ) : LocationProvider {
@@ -595,13 +817,19 @@ class TagAlongAppFunctionServiceTest {
         initialSpots: List<SpotDetails>
     ) : SpotRepository {
         private val spots = initialSpots.toMutableList()
+        private var nextNoteId: Long = 101L
+        val savedNotes = mutableListOf<Triple<Long, String, Long>>()
         override var activeUid: String? = null
         override fun getAllSpots(): Flow<List<SpotDetails>> = flowOf(spots)
         override fun getSpotsByCategory(category: String): Flow<List<SpotDetails>> = flowOf(emptyList())
         override fun getSpotById(id: Long): Flow<SpotDetails?> = flowOf(spots.find { it.spot.id == id })
         override suspend fun saveSpot(spot: Spot, imagePath: String, thumbnailPath: String, rating: Long, isMain: Boolean): Long = 1L
         override suspend fun addImageToSpot(spotId: Long, imagePath: String, thumbnailPath: String, timestamp: Long, rating: Long, isMain: Boolean): Long = 1L
-        override suspend fun addNoteToSpot(spotId: Long, noteText: String, timestamp: Long): Long = 1L
+        override suspend fun addNoteToSpot(spotId: Long, noteText: String, timestamp: Long): Long {
+            val id = nextNoteId++
+            savedNotes.add(Triple(spotId, noteText, timestamp))
+            return id
+        }
         override suspend fun updateSpotStatus(spotId: Long, status: String) {}
         override suspend fun updateSpotCategory(spotId: Long, category: String) {}
         override suspend fun updateSpotArtists(spotId: Long, artists: List<String>) {}
