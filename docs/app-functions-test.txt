@@ -1,0 +1,104 @@
+adb shell "cmd app_function execute-app-function \
+  --package net.maiatoday.tagspotter \
+  --function 'net.maiatoday.tagspotter.feature.appfunctions.BaseTagAlongAppFunctionService#getArtistBio' \
+  --parameters '{\"artistName\": \"El Bocho\"}'"
+
+result:
+
+
+{
+  "androidAppfunctionsReturnValue": [
+    {
+      "artworks": [
+        {
+          "latitude": [
+            52.52293611111111
+          ],
+          "spotId": [
+            "4b7b71d5-ccee-4b08-b5e1-3def1d7ca514"
+          ],
+          "imageUrl": [
+            "https:\/\/firebasestorage.googleapis.com\/v0\/b\/tagspotter-d58b1.firebasestorage.app\/o\/spots%2FPMY3p10aKFWIDkIlcrcBkmuvxgj1%2F4b7b71d5-ccee-4b08-b5e1-3def1d7ca514%2Fthumbnails%2Fd1c21c50-990c-4848-84f2-1c9a921be0f2.jpg?alt=media&token=7c466f6a-a6cb-4861-abb9-20a277049369"
+          ],
+          "title": [
+            "unknown"
+          ],
+          "longitude": [
+            13.409052777777777
+          ]
+        },
+        {
+          "latitude": [
+            52.53052777777778
+          ],
+          "spotId": [
+            "b17f16c7-57f7-4672-af9f-1d0115b51caf"
+          ],
+          "imageUrl": [
+            "https:\/\/firebasestorage.googleapis.com\/v0\/b\/tagspotter-d58b1.firebasestorage.app\/o\/spots%2FPMY3p10aKFWIDkIlcrcBkmuvxgj1%2Fb17f16c7-57f7-4672-af9f-1d0115b51caf%2Fthumbnails%2Fcb134eb4-d657-45d7-bf67-a7047238ad30.jpg?alt=media&token=ca06dd5a-8cb2-464a-8eb3-a9d4cda5104e"
+          ],
+          "title": [
+            "I Am Lost, Me Too"
+          ],
+          "longitude": [
+            13.383169444444444
+          ]
+        },
+        {
+          "latitude": [
+            52.53941388888889
+          ],
+          "spotId": [
+            "a00a63a0-b349-4f98-8e21-65d0528bcf8d"
+          ],
+          "imageUrl": [
+            "https:\/\/firebasestorage.googleapis.com\/v0\/b\/tagspotter-d58b1.firebasestorage.app\/o\/spots%2FPMY3p10aKFWIDkIlcrcBkmuvxgj1%2Fa00a63a0-b349-4f98-8e21-65d0528bcf8d%2Fthumbnails%2F30968d2a-8343-4a34-adad-fd69bae3679a.jpg?alt=media&token=d9197d8f-14ee-43e1-baa9-27825019e0d7"
+          ],
+          "title": [
+            "Dream on"
+          ],
+          "longitude": [
+            13.42176111111111
+          ]
+        },
+        {
+          "latitude": [
+            52.52235576962989
+          ],
+          "spotId": [
+            "9c03a728-2c23-4889-aded-873cfcc25edc"
+          ],
+          "imageUrl": [
+            "https:\/\/firebasestorage.googleapis.com\/v0\/b\/tagspotter-d58b1.firebasestorage.app\/o\/spots%2FPMY3p10aKFWIDkIlcrcBkmuvxgj1%2F9c03a728-2c23-4889-aded-873cfcc25edc%2Fthumbnails%2F9b6379eb-1dda-4d5b-90f3-bf333137dc6f.jpg?alt=media&token=c0fbac14-1e24-46a9-a0c0-89355cf0ddc8"
+          ],
+          "title": [
+            "yellow paste"
+          ],
+          "longitude": [
+            13.400613651066408
+          ]
+        }
+      ],
+      "activeYears": [
+        "2026"
+      ],
+      "muralCount": [
+        4
+      ],
+      "knownStyles": [
+        "pasteup",
+        "street art",
+        "portrait",
+        "tags",
+        "throwup",
+        "yellow"
+      ],
+      "artistName": [
+        "El Bocho"
+      ],
+      "bioSummary": [
+        "El Bocho (active 2026) is an urban artist with 4 cataloged piece(s), known for styles including pasteup, street art, portrait."
+      ]
+    }
+  ]
+}

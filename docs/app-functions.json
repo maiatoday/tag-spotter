@@ -1,0 +1,2200 @@
+{
+  "net.maiatoday.tagspotter": [
+    {
+      "AppFunctionStaticMetadata-net.maiatoday.tagspotter": {
+        "serviceName": [
+          "net.maiatoday.tagspotter.feature.appfunctions.TagAlongAppFunctionService"
+        ],
+        "description": [
+          "Appends a timestamped note to an existing street art spot owned by the currently signed-in\nTagSpotter account, saving it locally and triggering a best-effort background cloud sync.\n\nRequires the user to be signed into TagSpotter and to strictly own the target spot."
+        ],
+        "accessLevel": [
+          "system"
+        ],
+        "isCompatEnforcementEnabled": [
+          false
+        ],
+        "response": [
+          {
+            "description": [
+              "Confirmation containing the target spot UUID and newly created note ID."
+            ],
+            "valueType": [
+              {
+                "dataTypeReference": [
+                  "net.maiatoday.tagspotter.feature.appfunctions.AppAddNoteResult"
+                ],
+                "type": [
+                  11
+                ],
+                "isNullable": [
+                  false
+                ]
+              }
+            ]
+          }
+        ],
+        "enabledByDefault": [
+          true
+        ],
+        "functionId": [
+          "net.maiatoday.tagspotter.feature.appfunctions.BaseTagAlongAppFunctionService#addNoteToSpot"
+        ],
+        "packageNameHash": [
+          -499433169
+        ],
+        "scope": [
+          "global"
+        ],
+        "parameters": [
+          {
+            "description": [
+              "Unique UUID of the street art spot to annotate (must not be blank)."
+            ],
+            "isRequired": [
+              true
+            ],
+            "name": [
+              "spotUuid"
+            ],
+            "dataTypeMetadata": [
+              {
+                "type": [
+                  8
+                ],
+                "isNullable": [
+                  false
+                ]
+              }
+            ]
+          },
+          {
+            "description": [
+              "Note text to append to the street art spot (must not be blank)."
+            ],
+            "isRequired": [
+              true
+            ],
+            "name": [
+              "noteText"
+            ],
+            "dataTypeMetadata": [
+              {
+                "type": [
+                  8
+                ],
+                "isNullable": [
+                  false
+                ]
+              }
+            ]
+          }
+        ],
+        "mobileApplicationQualifiedId": [
+          "android$apps-db\/apps#net.maiatoday.tagspotter"
+        ],
+        "packageName": [
+          "net.maiatoday.tagspotter"
+        ]
+      },
+      "AppFunctionRuntimeMetadata-net.maiatoday.tagspotter": {
+        "AppFunctionRuntimeMetadata-net.maiatoday.tagspotter": {
+          "appFunctionStaticMetadataQualifiedId": [
+            "android$apps-db\/app_functions#net.maiatoday.tagspotter\/net.maiatoday.tagspotter.feature.appfunctions.BaseTagAlongAppFunctionService\\#addNoteToSpot"
+          ],
+          "functionId": [
+            "net.maiatoday.tagspotter.feature.appfunctions.BaseTagAlongAppFunctionService#addNoteToSpot"
+          ],
+          "packageName": [
+            "net.maiatoday.tagspotter"
+          ]
+        }
+      }
+    },
+    {
+      "AppFunctionStaticMetadata-net.maiatoday.tagspotter": {
+        "serviceName": [
+          "net.maiatoday.tagspotter.feature.appfunctions.TagAlongAppFunctionService"
+        ],
+        "description": [
+          "Returns a UI handoff PendingIntent that opens TagSpotter directly to a specific street art spot."
+        ],
+        "accessLevel": [
+          "androidTrusted"
+        ],
+        "response": [
+          {
+            "description": [
+              "UI handoff result with a PendingIntent targeting the spot's detail screen."
+            ],
+            "valueType": [
+              {
+                "dataTypeReference": [
+                  "net.maiatoday.tagspotter.feature.appfunctions.AppUiHandoffResult"
+                ],
+                "type": [
+                  11
+                ],
+                "isNullable": [
+                  false
+                ]
+              }
+            ]
+          }
+        ],
+        "enabledByDefault": [
+          true
+        ],
+        "functionId": [
+          "net.maiatoday.tagspotter.feature.appfunctions.BaseTagAlongAppFunctionService#openSpotInApp"
+        ],
+        "packageNameHash": [
+          -499433169
+        ],
+        "scope": [
+          "global"
+        ],
+        "parameters": [
+          {
+            "description": [
+              "Unique UUID of the street art spot to open (must not be blank)."
+            ],
+            "isRequired": [
+              true
+            ],
+            "name": [
+              "spotUuid"
+            ],
+            "dataTypeMetadata": [
+              {
+                "type": [
+                  8
+                ],
+                "isNullable": [
+                  false
+                ]
+              }
+            ]
+          }
+        ],
+        "mobileApplicationQualifiedId": [
+          "android$apps-db\/apps#net.maiatoday.tagspotter"
+        ],
+        "packageName": [
+          "net.maiatoday.tagspotter"
+        ]
+      },
+      "AppFunctionRuntimeMetadata-net.maiatoday.tagspotter": {
+        "AppFunctionRuntimeMetadata-net.maiatoday.tagspotter": {
+          "appFunctionStaticMetadataQualifiedId": [
+            "android$apps-db\/app_functions#net.maiatoday.tagspotter\/net.maiatoday.tagspotter.feature.appfunctions.BaseTagAlongAppFunctionService\\#openSpotInApp"
+          ],
+          "functionId": [
+            "net.maiatoday.tagspotter.feature.appfunctions.BaseTagAlongAppFunctionService#openSpotInApp"
+          ],
+          "packageName": [
+            "net.maiatoday.tagspotter"
+          ]
+        }
+      }
+    },
+    {
+      "AppFunctionStaticMetadata-net.maiatoday.tagspotter": {
+        "serviceName": [
+          "net.maiatoday.tagspotter.feature.appfunctions.TagAlongAppFunctionService"
+        ],
+        "description": [
+          "Returns a UI handoff PendingIntent that opens TagSpotter directly to the TagAlong AI guide tab."
+        ],
+        "accessLevel": [
+          "androidTrusted"
+        ],
+        "response": [
+          {
+            "description": [
+              "UI handoff result with a PendingIntent targeting the TagAlong tab."
+            ],
+            "valueType": [
+              {
+                "dataTypeReference": [
+                  "net.maiatoday.tagspotter.feature.appfunctions.AppUiHandoffResult"
+                ],
+                "type": [
+                  11
+                ],
+                "isNullable": [
+                  false
+                ]
+              }
+            ]
+          }
+        ],
+        "enabledByDefault": [
+          true
+        ],
+        "functionId": [
+          "net.maiatoday.tagspotter.feature.appfunctions.BaseTagAlongAppFunctionService#openTagAlong"
+        ],
+        "packageNameHash": [
+          -499433169
+        ],
+        "scope": [
+          "global"
+        ],
+        "mobileApplicationQualifiedId": [
+          "android$apps-db\/apps#net.maiatoday.tagspotter"
+        ],
+        "packageName": [
+          "net.maiatoday.tagspotter"
+        ]
+      },
+      "AppFunctionRuntimeMetadata-net.maiatoday.tagspotter": {
+        "AppFunctionRuntimeMetadata-net.maiatoday.tagspotter": {
+          "appFunctionStaticMetadataQualifiedId": [
+            "android$apps-db\/app_functions#net.maiatoday.tagspotter\/net.maiatoday.tagspotter.feature.appfunctions.BaseTagAlongAppFunctionService\\#openTagAlong"
+          ],
+          "functionId": [
+            "net.maiatoday.tagspotter.feature.appfunctions.BaseTagAlongAppFunctionService#openTagAlong"
+          ],
+          "packageName": [
+            "net.maiatoday.tagspotter"
+          ]
+        }
+      }
+    },
+    {
+      "AppFunctionComponentMetadataDocument-net.maiatoday.tagspotter": {
+        "dataTypes": [
+          {
+            "name": [
+              "net.maiatoday.tagspotter.feature.appfunctions.AppAddNoteResult"
+            ],
+            "dataTypeMetadata": [
+              {
+                "description": [
+                  "Result of appending a timestamped note to a street art spot owned by the signed-in user."
+                ],
+                "properties": [
+                  {
+                    "name": [
+                      "spotUuid"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Unique UUID of the street art spot the note was appended to."
+                        ],
+                        "type": [
+                          8
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "noteId"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Local identifier of the newly created note."
+                        ],
+                        "type": [
+                          6
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "required": [
+                  "spotUuid",
+                  "noteId"
+                ],
+                "objectQualifiedName": [
+                  "net.maiatoday.tagspotter.feature.appfunctions.AppAddNoteResult"
+                ],
+                "type": [
+                  3
+                ],
+                "isNullable": [
+                  true
+                ]
+              }
+            ]
+          },
+          {
+            "name": [
+              "net.maiatoday.tagspotter.feature.appfunctions.AppArtistArtwork"
+            ],
+            "dataTypeMetadata": [
+              {
+                "description": [
+                  "Summary of a cataloged artwork created by a street artist."
+                ],
+                "properties": [
+                  {
+                    "name": [
+                      "spotId"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Unique UUID of the street art spot."
+                        ],
+                        "type": [
+                          8
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "title"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Short title of the artwork."
+                        ],
+                        "type": [
+                          8
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "imageUrl"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Remote HTTPS URL of the artwork photo, if publicly hosted."
+                        ],
+                        "type": [
+                          8
+                        ],
+                        "isNullable": [
+                          true
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "latitude"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "WGS84 latitude of the artwork in degrees."
+                        ],
+                        "type": [
+                          4
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "longitude"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "WGS84 longitude of the artwork in degrees."
+                        ],
+                        "type": [
+                          4
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "required": [
+                  "spotId",
+                  "title",
+                  "latitude",
+                  "longitude"
+                ],
+                "objectQualifiedName": [
+                  "net.maiatoday.tagspotter.feature.appfunctions.AppArtistArtwork"
+                ],
+                "type": [
+                  3
+                ],
+                "isNullable": [
+                  true
+                ]
+              }
+            ]
+          },
+          {
+            "name": [
+              "net.maiatoday.tagspotter.feature.appfunctions.AppArtistBio"
+            ],
+            "dataTypeMetadata": [
+              {
+                "description": [
+                  "Profile and cataloged artwork summary for a street artist in TagSpotter."
+                ],
+                "properties": [
+                  {
+                    "name": [
+                      "artistName"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Name of the street artist."
+                        ],
+                        "type": [
+                          8
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "knownStyles"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Distinct style and theme tags associated with the artist's spots."
+                        ],
+                        "type": [
+                          10
+                        ],
+                        "itemType": [
+                          {
+                            "type": [
+                              8
+                            ],
+                            "isNullable": [
+                              false
+                            ]
+                          }
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "muralCount"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Total number of cataloged spots attributed to the artist."
+                        ],
+                        "type": [
+                          7
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "activeYears"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Derived active year or year range (for example, \"2021-2025\"), if known."
+                        ],
+                        "type": [
+                          8
+                        ],
+                        "isNullable": [
+                          true
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "artworks"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Representative cataloged artworks by the artist."
+                        ],
+                        "type": [
+                          10
+                        ],
+                        "itemType": [
+                          {
+                            "dataTypeReference": [
+                              "net.maiatoday.tagspotter.feature.appfunctions.AppArtistArtwork"
+                            ],
+                            "type": [
+                              11
+                            ],
+                            "isNullable": [
+                              false
+                            ]
+                          }
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "bioSummary"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Concise human-readable summary of the artist's cataloged work."
+                        ],
+                        "type": [
+                          8
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "required": [
+                  "artistName",
+                  "knownStyles",
+                  "muralCount",
+                  "bioSummary"
+                ],
+                "objectQualifiedName": [
+                  "net.maiatoday.tagspotter.feature.appfunctions.AppArtistBio"
+                ],
+                "type": [
+                  3
+                ],
+                "isNullable": [
+                  true
+                ]
+              }
+            ]
+          },
+          {
+            "name": [
+              "net.maiatoday.tagspotter.feature.appfunctions.AppSpotSummary"
+            ],
+            "dataTypeMetadata": [
+              {
+                "description": [
+                  "Summary of a cataloged street art spot in TagSpotter."
+                ],
+                "properties": [
+                  {
+                    "name": [
+                      "uuid"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Unique stable identifier for the street art spot."
+                        ],
+                        "type": [
+                          8
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "title"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Short title or headline derived from the spot description."
+                        ],
+                        "type": [
+                          8
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "artist"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Primary street artist name, or \"Unknown Artist\" if unattributed."
+                        ],
+                        "type": [
+                          8
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "latitude"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "WGS84 latitude of the artwork in degrees."
+                        ],
+                        "type": [
+                          4
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "longitude"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "WGS84 longitude of the artwork in degrees."
+                        ],
+                        "type": [
+                          4
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "category"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Artwork category such as \"mural\", \"graffiti\", \"stencil\", or \"pasteup\"."
+                        ],
+                        "type": [
+                          8
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "tags"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Descriptive style or topic tags associated with the artwork."
+                        ],
+                        "type": [
+                          10
+                        ],
+                        "itemType": [
+                          {
+                            "type": [
+                              8
+                            ],
+                            "isNullable": [
+                              false
+                            ]
+                          }
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "description"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Full description of the street art spot."
+                        ],
+                        "type": [
+                          8
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "imageUrl"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Remote HTTPS URL of the artwork's thumbnail or photo, if publicly hosted."
+                        ],
+                        "type": [
+                          8
+                        ],
+                        "isNullable": [
+                          true
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "required": [
+                  "uuid",
+                  "title",
+                  "artist",
+                  "latitude",
+                  "longitude",
+                  "category",
+                  "tags",
+                  "description"
+                ],
+                "objectQualifiedName": [
+                  "net.maiatoday.tagspotter.feature.appfunctions.AppSpotSummary"
+                ],
+                "type": [
+                  3
+                ],
+                "isNullable": [
+                  true
+                ]
+              }
+            ]
+          },
+          {
+            "name": [
+              "net.maiatoday.tagspotter.feature.appfunctions.AppTourPlan"
+            ],
+            "dataTypeMetadata": [
+              {
+                "description": [
+                  "A generated street art walking tour plan with ordered stops and Google Maps links."
+                ],
+                "properties": [
+                  {
+                    "name": [
+                      "tourTitle"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Human-readable title for the walking tour."
+                        ],
+                        "type": [
+                          8
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "estimatedDurationMinutes"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Estimated total duration of the walking tour in minutes."
+                        ],
+                        "type": [
+                          7
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "totalDistanceMeters"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Estimated total walking distance in meters."
+                        ],
+                        "type": [
+                          7
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "stops"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Ordered list of street art stops on the walking tour."
+                        ],
+                        "type": [
+                          10
+                        ],
+                        "itemType": [
+                          {
+                            "dataTypeReference": [
+                              "net.maiatoday.tagspotter.feature.appfunctions.AppTourStop"
+                            ],
+                            "type": [
+                              11
+                            ],
+                            "isNullable": [
+                              false
+                            ]
+                          }
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "googleMapsUrl"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Google Maps walking directions URL covering the tour stops, if available."
+                        ],
+                        "type": [
+                          8
+                        ],
+                        "isNullable": [
+                          true
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "mobileBrowserUrls"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Mobile-browser-safe Google Maps URLs split into smaller legs when needed."
+                        ],
+                        "type": [
+                          10
+                        ],
+                        "itemType": [
+                          {
+                            "type": [
+                              8
+                            ],
+                            "isNullable": [
+                              false
+                            ]
+                          }
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "usedFallbackCity"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Name of the user's configured home city if live GPS coordinates were unavailable and home city fallback was used; null otherwise."
+                        ],
+                        "type": [
+                          8
+                        ],
+                        "isNullable": [
+                          true
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "required": [
+                  "tourTitle",
+                  "estimatedDurationMinutes",
+                  "totalDistanceMeters",
+                  "stops"
+                ],
+                "objectQualifiedName": [
+                  "net.maiatoday.tagspotter.feature.appfunctions.AppTourPlan"
+                ],
+                "type": [
+                  3
+                ],
+                "isNullable": [
+                  true
+                ]
+              }
+            ]
+          },
+          {
+            "name": [
+              "net.maiatoday.tagspotter.feature.appfunctions.AppTourStop"
+            ],
+            "dataTypeMetadata": [
+              {
+                "description": [
+                  "A single stop along a generated street art walking tour."
+                ],
+                "properties": [
+                  {
+                    "name": [
+                      "stopOrder"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "1-based sequence number of this stop in the walking tour."
+                        ],
+                        "type": [
+                          7
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "spotId"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Unique UUID of the street art spot."
+                        ],
+                        "type": [
+                          8
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "title"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Short title of the mural or artwork at this stop."
+                        ],
+                        "type": [
+                          8
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "artist"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Primary street artist name for this stop."
+                        ],
+                        "type": [
+                          8
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "latitude"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "WGS84 latitude of the stop in degrees."
+                        ],
+                        "type": [
+                          4
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "longitude"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "WGS84 longitude of the stop in degrees."
+                        ],
+                        "type": [
+                          4
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "estimatedMinutes"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Cumulative estimated walking time in minutes to reach this stop."
+                        ],
+                        "type": [
+                          7
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "description"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Brief description of the artwork at this stop."
+                        ],
+                        "type": [
+                          8
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "imageUrl"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Remote HTTPS URL of the artwork image, if publicly hosted."
+                        ],
+                        "type": [
+                          8
+                        ],
+                        "isNullable": [
+                          true
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "required": [
+                  "stopOrder",
+                  "spotId",
+                  "title",
+                  "artist",
+                  "latitude",
+                  "longitude",
+                  "estimatedMinutes",
+                  "description"
+                ],
+                "objectQualifiedName": [
+                  "net.maiatoday.tagspotter.feature.appfunctions.AppTourStop"
+                ],
+                "type": [
+                  3
+                ],
+                "isNullable": [
+                  true
+                ]
+              }
+            ]
+          },
+          {
+            "name": [
+              "net.maiatoday.tagspotter.feature.appfunctions.AppUiHandoffResult"
+            ],
+            "dataTypeMetadata": [
+              {
+                "description": [
+                  "UI handoff result containing a PendingIntent to launch TagSpotter directly to a destination."
+                ],
+                "properties": [
+                  {
+                    "name": [
+                      "pendingIntent"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "PendingIntent that opens the target screen inside TagSpotter."
+                        ],
+                        "objectQualifiedName": [
+                          "android.app.PendingIntent"
+                        ],
+                        "type": [
+                          13
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "description"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Human-readable description of the screen that will be opened."
+                        ],
+                        "type": [
+                          8
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "required": [
+                  "pendingIntent",
+                  "description"
+                ],
+                "objectQualifiedName": [
+                  "net.maiatoday.tagspotter.feature.appfunctions.AppUiHandoffResult"
+                ],
+                "type": [
+                  3
+                ],
+                "isNullable": [
+                  true
+                ]
+              }
+            ]
+          },
+          {
+            "name": [
+              "net.maiatoday.tagspotter.feature.appfunctions.AppWalkingRoute"
+            ],
+            "dataTypeMetadata": [
+              {
+                "description": [
+                  "A Google Maps walking route built from a specific list of street art spot IDs."
+                ],
+                "properties": [
+                  {
+                    "name": [
+                      "tourTitle"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Title for the curated walking route."
+                        ],
+                        "type": [
+                          8
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "googleMapsUrl"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Single Google Maps walking directions URL when the route fits in one link; null when split across multiple legs."
+                        ],
+                        "type": [
+                          8
+                        ],
+                        "isNullable": [
+                          true
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "googleMapsUrls"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Ordered list of Google Maps walking directions URLs covering all stops."
+                        ],
+                        "type": [
+                          10
+                        ],
+                        "itemType": [
+                          {
+                            "type": [
+                              8
+                            ],
+                            "isNullable": [
+                              false
+                            ]
+                          }
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "mobileBrowserUrls"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Mobile-browser-safe Google Maps URLs split into smaller legs."
+                        ],
+                        "type": [
+                          10
+                        ],
+                        "itemType": [
+                          {
+                            "type": [
+                              8
+                            ],
+                            "isNullable": [
+                              false
+                            ]
+                          }
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "isSplitRoute"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "True when the route had to be split into multiple Google Maps links."
+                        ],
+                        "type": [
+                          1
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "stopCount"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Total number of valid resolved stops included in the route."
+                        ],
+                        "type": [
+                          7
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "stops"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Ordered list of resolved stops in the walking route."
+                        ],
+                        "type": [
+                          10
+                        ],
+                        "itemType": [
+                          {
+                            "dataTypeReference": [
+                              "net.maiatoday.tagspotter.feature.appfunctions.AppWalkingRouteStop"
+                            ],
+                            "type": [
+                              11
+                            ],
+                            "isNullable": [
+                              false
+                            ]
+                          }
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "missingSpotIds"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Requested spot IDs that were not found, not accessible, or lacked valid GPS coordinates."
+                        ],
+                        "type": [
+                          10
+                        ],
+                        "itemType": [
+                          {
+                            "type": [
+                              8
+                            ],
+                            "isNullable": [
+                              false
+                            ]
+                          }
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "required": [
+                  "tourTitle",
+                  "stopCount",
+                  "stops"
+                ],
+                "objectQualifiedName": [
+                  "net.maiatoday.tagspotter.feature.appfunctions.AppWalkingRoute"
+                ],
+                "type": [
+                  3
+                ],
+                "isNullable": [
+                  true
+                ]
+              }
+            ]
+          },
+          {
+            "name": [
+              "net.maiatoday.tagspotter.feature.appfunctions.AppWalkingRouteStop"
+            ],
+            "dataTypeMetadata": [
+              {
+                "description": [
+                  "A single waypoint stop in a Google Maps walking route."
+                ],
+                "properties": [
+                  {
+                    "name": [
+                      "stopOrder"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "1-based order of the stop along the walking route."
+                        ],
+                        "type": [
+                          7
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "spotId"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Unique UUID of the street art spot."
+                        ],
+                        "type": [
+                          8
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "title"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Short title of the artwork at this waypoint."
+                        ],
+                        "type": [
+                          8
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "latitude"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "WGS84 latitude of the waypoint in degrees."
+                        ],
+                        "type": [
+                          4
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "longitude"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "WGS84 longitude of the waypoint in degrees."
+                        ],
+                        "type": [
+                          4
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "required": [
+                  "stopOrder",
+                  "spotId",
+                  "title",
+                  "latitude",
+                  "longitude"
+                ],
+                "objectQualifiedName": [
+                  "net.maiatoday.tagspotter.feature.appfunctions.AppWalkingRouteStop"
+                ],
+                "type": [
+                  3
+                ],
+                "isNullable": [
+                  true
+                ]
+              }
+            ]
+          },
+          {
+            "name": [
+              "net.maiatoday.tagspotter.feature.appfunctions.NearbySpotsResult"
+            ],
+            "dataTypeMetadata": [
+              {
+                "description": [
+                  "Result of searching for nearby street art spots."
+                ],
+                "properties": [
+                  {
+                    "name": [
+                      "spots"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Street art spots found near the resolved search location."
+                        ],
+                        "type": [
+                          10
+                        ],
+                        "itemType": [
+                          {
+                            "dataTypeReference": [
+                              "net.maiatoday.tagspotter.feature.appfunctions.AppSpotSummary"
+                            ],
+                            "type": [
+                              11
+                            ],
+                            "isNullable": [
+                              false
+                            ]
+                          }
+                        ],
+                        "isNullable": [
+                          false
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": [
+                      "usedFallbackCity"
+                    ],
+                    "dataTypeMetadata": [
+                      {
+                        "description": [
+                          "Name of the user's configured home city if live GPS coordinates were unavailable and home city fallback was used; null when explicit or live coordinates were used."
+                        ],
+                        "type": [
+                          8
+                        ],
+                        "isNullable": [
+                          true
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "required": [
+                  "spots"
+                ],
+                "objectQualifiedName": [
+                  "net.maiatoday.tagspotter.feature.appfunctions.NearbySpotsResult"
+                ],
+                "type": [
+                  3
+                ],
+                "isNullable": [
+                  true
+                ]
+              }
+            ]
+          }
+        ],
+        "mobileApplicationQualifiedId": [
+          "android$apps-db\/apps#net.maiatoday.tagspotter"
+        ],
+        "packageName": [
+          "net.maiatoday.tagspotter"
+        ]
+      }
+    },
+    {
+      "AppFunctionStaticMetadata-net.maiatoday.tagspotter": {
+        "serviceName": [
+          "net.maiatoday.tagspotter.feature.appfunctions.TagAlongAppFunctionService"
+        ],
+        "description": [
+          "Looks up a street artist's cataloged profile, known styles, active years, and representative artworks."
+        ],
+        "accessLevel": [
+          "androidTrusted"
+        ],
+        "response": [
+          {
+            "description": [
+              "Artist profile summary and cataloged artworks."
+            ],
+            "valueType": [
+              {
+                "dataTypeReference": [
+                  "net.maiatoday.tagspotter.feature.appfunctions.AppArtistBio"
+                ],
+                "type": [
+                  11
+                ],
+                "isNullable": [
+                  false
+                ]
+              }
+            ]
+          }
+        ],
+        "enabledByDefault": [
+          true
+        ],
+        "functionId": [
+          "net.maiatoday.tagspotter.feature.appfunctions.BaseTagAlongAppFunctionService#getArtistBio"
+        ],
+        "packageNameHash": [
+          -499433169
+        ],
+        "scope": [
+          "global"
+        ],
+        "parameters": [
+          {
+            "description": [
+              "Name of the street artist to look up (must not be blank)."
+            ],
+            "isRequired": [
+              true
+            ],
+            "name": [
+              "artistName"
+            ],
+            "dataTypeMetadata": [
+              {
+                "type": [
+                  8
+                ],
+                "isNullable": [
+                  false
+                ]
+              }
+            ]
+          }
+        ],
+        "mobileApplicationQualifiedId": [
+          "android$apps-db\/apps#net.maiatoday.tagspotter"
+        ],
+        "packageName": [
+          "net.maiatoday.tagspotter"
+        ]
+      },
+      "AppFunctionRuntimeMetadata-net.maiatoday.tagspotter": {
+        "AppFunctionRuntimeMetadata-net.maiatoday.tagspotter": {
+          "appFunctionStaticMetadataQualifiedId": [
+            "android$apps-db\/app_functions#net.maiatoday.tagspotter\/net.maiatoday.tagspotter.feature.appfunctions.BaseTagAlongAppFunctionService\\#getArtistBio"
+          ],
+          "functionId": [
+            "net.maiatoday.tagspotter.feature.appfunctions.BaseTagAlongAppFunctionService#getArtistBio"
+          ],
+          "packageName": [
+            "net.maiatoday.tagspotter"
+          ]
+        }
+      }
+    },
+    {
+      "AppFunctionStaticMetadata-net.maiatoday.tagspotter": {
+        "serviceName": [
+          "net.maiatoday.tagspotter.feature.appfunctions.TagAlongAppFunctionService"
+        ],
+        "description": [
+          "Finds nearby street art spots around the provided coordinates, the device's current GPS\nlocation, or the user's configured home city if live GPS is unavailable in the background."
+        ],
+        "accessLevel": [
+          "androidTrusted"
+        ],
+        "response": [
+          {
+            "description": [
+              "Nearby street art spots and the fallback home city name if live GPS was unavailable."
+            ],
+            "valueType": [
+              {
+                "dataTypeReference": [
+                  "net.maiatoday.tagspotter.feature.appfunctions.NearbySpotsResult"
+                ],
+                "type": [
+                  11
+                ],
+                "isNullable": [
+                  false
+                ]
+              }
+            ]
+          }
+        ],
+        "enabledByDefault": [
+          true
+        ],
+        "functionId": [
+          "net.maiatoday.tagspotter.feature.appfunctions.BaseTagAlongAppFunctionService#getNearbySpots"
+        ],
+        "packageNameHash": [
+          -499433169
+        ],
+        "scope": [
+          "global"
+        ],
+        "parameters": [
+          {
+            "description": [
+              "Optional WGS84 latitude in degrees (-90.0 to 90.0). Omit together with longitude to use current location or home city fallback."
+            ],
+            "isRequired": [
+              false
+            ],
+            "name": [
+              "latitude"
+            ],
+            "dataTypeMetadata": [
+              {
+                "type": [
+                  4
+                ],
+                "isNullable": [
+                  true
+                ]
+              }
+            ]
+          },
+          {
+            "description": [
+              "Optional WGS84 longitude in degrees (-180.0 to 180.0). Omit together with latitude to use current location or home city fallback."
+            ],
+            "isRequired": [
+              false
+            ],
+            "name": [
+              "longitude"
+            ],
+            "dataTypeMetadata": [
+              {
+                "type": [
+                  4
+                ],
+                "isNullable": [
+                  true
+                ]
+              }
+            ]
+          },
+          {
+            "description": [
+              "Optional search radius in meters (must be greater than 0; defaults to 500 meters)."
+            ],
+            "isRequired": [
+              false
+            ],
+            "name": [
+              "radiusMeters"
+            ],
+            "dataTypeMetadata": [
+              {
+                "type": [
+                  4
+                ],
+                "isNullable": [
+                  true
+                ]
+              }
+            ]
+          }
+        ],
+        "mobileApplicationQualifiedId": [
+          "android$apps-db\/apps#net.maiatoday.tagspotter"
+        ],
+        "packageName": [
+          "net.maiatoday.tagspotter"
+        ]
+      },
+      "AppFunctionRuntimeMetadata-net.maiatoday.tagspotter": {
+        "AppFunctionRuntimeMetadata-net.maiatoday.tagspotter": {
+          "appFunctionStaticMetadataQualifiedId": [
+            "android$apps-db\/app_functions#net.maiatoday.tagspotter\/net.maiatoday.tagspotter.feature.appfunctions.BaseTagAlongAppFunctionService\\#getNearbySpots"
+          ],
+          "functionId": [
+            "net.maiatoday.tagspotter.feature.appfunctions.BaseTagAlongAppFunctionService#getNearbySpots"
+          ],
+          "packageName": [
+            "net.maiatoday.tagspotter"
+          ]
+        }
+      }
+    },
+    {
+      "AppFunctionStaticMetadata-net.maiatoday.tagspotter": {
+        "serviceName": [
+          "net.maiatoday.tagspotter.feature.appfunctions.TagAlongAppFunctionService"
+        ],
+        "description": [
+          "Builds a Google Maps walking directions route connecting the specified street art spot IDs."
+        ],
+        "accessLevel": [
+          "androidTrusted"
+        ],
+        "response": [
+          {
+            "description": [
+              "Google Maps walking route URLs and resolved stop waypoints."
+            ],
+            "valueType": [
+              {
+                "dataTypeReference": [
+                  "net.maiatoday.tagspotter.feature.appfunctions.AppWalkingRoute"
+                ],
+                "type": [
+                  11
+                ],
+                "isNullable": [
+                  false
+                ]
+              }
+            ]
+          }
+        ],
+        "enabledByDefault": [
+          true
+        ],
+        "functionId": [
+          "net.maiatoday.tagspotter.feature.appfunctions.BaseTagAlongAppFunctionService#createGoogleMapsWalkingRoute"
+        ],
+        "packageNameHash": [
+          -499433169
+        ],
+        "scope": [
+          "global"
+        ],
+        "parameters": [
+          {
+            "description": [
+              "Ordered list of street art spot UUIDs to connect in the walking route (must contain at least one non-blank ID)."
+            ],
+            "isRequired": [
+              true
+            ],
+            "name": [
+              "spotIds"
+            ],
+            "dataTypeMetadata": [
+              {
+                "type": [
+                  10
+                ],
+                "itemType": [
+                  {
+                    "type": [
+                      8
+                    ],
+                    "isNullable": [
+                      false
+                    ]
+                  }
+                ],
+                "isNullable": [
+                  false
+                ]
+              }
+            ]
+          },
+          {
+            "description": [
+              "Optional custom title for the walking route."
+            ],
+            "isRequired": [
+              false
+            ],
+            "name": [
+              "tourTitle"
+            ],
+            "dataTypeMetadata": [
+              {
+                "type": [
+                  8
+                ],
+                "isNullable": [
+                  true
+                ]
+              }
+            ]
+          },
+          {
+            "description": [
+              "Optional starting WGS84 latitude in degrees (-90.0 to 90.0)."
+            ],
+            "isRequired": [
+              false
+            ],
+            "name": [
+              "originLatitude"
+            ],
+            "dataTypeMetadata": [
+              {
+                "type": [
+                  4
+                ],
+                "isNullable": [
+                  true
+                ]
+              }
+            ]
+          },
+          {
+            "description": [
+              "Optional starting WGS84 longitude in degrees (-180.0 to 180.0)."
+            ],
+            "isRequired": [
+              false
+            ],
+            "name": [
+              "originLongitude"
+            ],
+            "dataTypeMetadata": [
+              {
+                "type": [
+                  4
+                ],
+                "isNullable": [
+                  true
+                ]
+              }
+            ]
+          }
+        ],
+        "mobileApplicationQualifiedId": [
+          "android$apps-db\/apps#net.maiatoday.tagspotter"
+        ],
+        "packageName": [
+          "net.maiatoday.tagspotter"
+        ]
+      },
+      "AppFunctionRuntimeMetadata-net.maiatoday.tagspotter": {
+        "AppFunctionRuntimeMetadata-net.maiatoday.tagspotter": {
+          "appFunctionStaticMetadataQualifiedId": [
+            "android$apps-db\/app_functions#net.maiatoday.tagspotter\/net.maiatoday.tagspotter.feature.appfunctions.BaseTagAlongAppFunctionService\\#createGoogleMapsWalkingRoute"
+          ],
+          "functionId": [
+            "net.maiatoday.tagspotter.feature.appfunctions.BaseTagAlongAppFunctionService#createGoogleMapsWalkingRoute"
+          ],
+          "packageName": [
+            "net.maiatoday.tagspotter"
+          ]
+        }
+      }
+    },
+    {
+      "AppFunctionStaticMetadata-net.maiatoday.tagspotter": {
+        "serviceName": [
+          "net.maiatoday.tagspotter.feature.appfunctions.TagAlongAppFunctionService"
+        ],
+        "description": [
+          "Generates a curated street art walking tour near the provided coordinates, the device's\ncurrent GPS location, or the user's configured home city if live GPS is unavailable."
+        ],
+        "accessLevel": [
+          "androidTrusted"
+        ],
+        "response": [
+          {
+            "description": [
+              "Walking tour plan containing ordered stops, Google Maps links, and fallback city info if used."
+            ],
+            "valueType": [
+              {
+                "dataTypeReference": [
+                  "net.maiatoday.tagspotter.feature.appfunctions.AppTourPlan"
+                ],
+                "type": [
+                  11
+                ],
+                "isNullable": [
+                  false
+                ]
+              }
+            ]
+          }
+        ],
+        "enabledByDefault": [
+          true
+        ],
+        "functionId": [
+          "net.maiatoday.tagspotter.feature.appfunctions.BaseTagAlongAppFunctionService#generateWalkingTour"
+        ],
+        "packageNameHash": [
+          -499433169
+        ],
+        "scope": [
+          "global"
+        ],
+        "parameters": [
+          {
+            "description": [
+              "Optional WGS84 starting latitude in degrees (-90.0 to 90.0). Omit together with longitude to use current location or home city fallback."
+            ],
+            "isRequired": [
+              false
+            ],
+            "name": [
+              "latitude"
+            ],
+            "dataTypeMetadata": [
+              {
+                "type": [
+                  4
+                ],
+                "isNullable": [
+                  true
+                ]
+              }
+            ]
+          },
+          {
+            "description": [
+              "Optional WGS84 starting longitude in degrees (-180.0 to 180.0). Omit together with latitude to use current location or home city fallback."
+            ],
+            "isRequired": [
+              false
+            ],
+            "name": [
+              "longitude"
+            ],
+            "dataTypeMetadata": [
+              {
+                "type": [
+                  4
+                ],
+                "isNullable": [
+                  true
+                ]
+              }
+            ]
+          },
+          {
+            "description": [
+              "Optional maximum number of stops on the tour (must be greater than 0; defaults to 4)."
+            ],
+            "isRequired": [
+              false
+            ],
+            "name": [
+              "maxStops"
+            ],
+            "dataTypeMetadata": [
+              {
+                "type": [
+                  7
+                ],
+                "isNullable": [
+                  true
+                ]
+              }
+            ]
+          },
+          {
+            "description": [
+              "Optional target duration of the tour in minutes (must be greater than 0; defaults to 45)."
+            ],
+            "isRequired": [
+              false
+            ],
+            "name": [
+              "maxMinutes"
+            ],
+            "dataTypeMetadata": [
+              {
+                "type": [
+                  7
+                ],
+                "isNullable": [
+                  true
+                ]
+              }
+            ]
+          }
+        ],
+        "mobileApplicationQualifiedId": [
+          "android$apps-db\/apps#net.maiatoday.tagspotter"
+        ],
+        "packageName": [
+          "net.maiatoday.tagspotter"
+        ]
+      },
+      "AppFunctionRuntimeMetadata-net.maiatoday.tagspotter": {
+        "AppFunctionRuntimeMetadata-net.maiatoday.tagspotter": {
+          "appFunctionStaticMetadataQualifiedId": [
+            "android$apps-db\/app_functions#net.maiatoday.tagspotter\/net.maiatoday.tagspotter.feature.appfunctions.BaseTagAlongAppFunctionService\\#generateWalkingTour"
+          ],
+          "functionId": [
+            "net.maiatoday.tagspotter.feature.appfunctions.BaseTagAlongAppFunctionService#generateWalkingTour"
+          ],
+          "packageName": [
+            "net.maiatoday.tagspotter"
+          ]
+        }
+      }
+    }
+  ]
+}

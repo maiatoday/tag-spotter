@@ -2685,4 +2685,216 @@ class TagAlongViewModelTest {
 
         assertEquals("Berlin Weekend Route", chatRepo.getSessionById("manual-rename-session")?.title)
     }
+
+    @Test
+    fun testStartupResumesMostRecentConversationWithinOneWeek() = runTest(testDispatcher) {
+        val chatRepo = FakeChatRepository()
+        val now = 2_000_000_000_000L
+        val twoDaysAgo = now - (2L * 24L * 60L * 60L * 1000L)
+        val fiveDaysAgo = now - (5L * 24L * 60L * 60L * 1000L)
+
+        chatRepo.createOrUpdateSession(
+            ChatSession(
+                sessionId = "older-recent",
+                title = "Kreuzberg Murals",
+                createdAt = fiveDaysAgo,
+                lastActiveAt = fiveDaysAgo
+            )
+        )
+        chatRepo.insertMessage(
+            ChatMessage(
+                sessionId = "older-recent",
+                sender = "user",
+                text = "Show Kreuzberg murals",
+                timestamp = fiveDaysAgo
+            )
+        )
+
+        chatRepo.createOrUpdateSession(
+            ChatSession(
+                sessionId = "newest-recent",
+                title = "Teufelsberg Tour",
+                createdAt = twoDaysAgo,
+                lastActiveAt = twoDaysAgo
+            )
+        )
+        chatRepo.insertMessage(
+            ChatMessage(
+                sessionId = "newest-recent",
+                sender = "user",
+                text = "Plan a Teufelsberg tour",
+                timestamp = twoDaysAgo
+            )
+        )
+
+        val viewModel = TagAlongViewModel(
+            runner = null,
+            chatRepository = chatRepo,
+            clock = { now }
+        )
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals("newest-recent", state.sessionId)
+        assertEquals(1, state.messages.size)
+        assertEquals("Plan a Teufelsberg tour", state.messages.first().text)
+    }
+
+    @Test
+    fun testStartupResumesConversationAtExactOneWeekBoundary() = runTest(testDispatcher) {
+        val chatRepo = FakeChatRepository()
+        val now = 2_000_000_000_000L
+        val exactlyOneWeekAgo = now - TagAlongViewModel.RECENT_SESSION_MAX_AGE_MILLIS
+
+        chatRepo.createOrUpdateSession(
+            ChatSession(
+                sessionId = "boundary-session",
+                title = "Boundary Chat",
+                createdAt = exactlyOneWeekAgo,
+                lastActiveAt = exactlyOneWeekAgo
+            )
+        )
+        chatRepo.insertMessage(
+            ChatMessage(
+                sessionId = "boundary-session",
+                sender = "user",
+                text = "Still within a week",
+                timestamp = exactlyOneWeekAgo
+            )
+        )
+
+        val viewModel = TagAlongViewModel(
+            runner = null,
+            chatRepository = chatRepo,
+            clock = { now }
+        )
+        advanceUntilIdle()
+
+        assertEquals("boundary-session", viewModel.uiState.value.sessionId)
+        assertEquals("Still within a week", viewModel.uiState.value.messages.first().text)
+    }
+
+    @Test
+    fun testStartupCreatesNewConversationWhenExistingSessionsAreOlderThanOneWeek() = runTest(testDispatcher) {
+        val chatRepo = FakeChatRepository()
+        val now = 2_000_000_000_000L
+        val olderThanOneWeek = now - TagAlongViewModel.RECENT_SESSION_MAX_AGE_MILLIS - 1L
+
+        chatRepo.createOrUpdateSession(
+            ChatSession(
+                sessionId = "stale-session",
+                title = "Old Chat",
+                createdAt = olderThanOneWeek,
+                lastActiveAt = olderThanOneWeek
+            )
+        )
+        chatRepo.insertMessage(
+            ChatMessage(
+                sessionId = "stale-session",
+                sender = "user",
+                text = "Old question",
+                timestamp = olderThanOneWeek
+            )
+        )
+
+        val viewModel = TagAlongViewModel(
+            runner = null,
+            chatRepository = chatRepo,
+            clock = { now }
+        )
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals("session-$now", state.sessionId)
+        assertEquals(1, state.messages.size)
+        assertEquals(TagAlongSender.AGENT, state.messages.first().sender)
+        assertTrue(state.messages.first().text!!.contains("TagAlong"))
+        assertEquals(2, chatRepo.getAllSessions().first().size)
+    }
+
+    @Test
+    fun testStartupPrefersRecentConversationWithContentOverNewerWelcomeOnlySession() = runTest(testDispatcher) {
+        val chatRepo = FakeChatRepository()
+        val now = 2_000_000_000_000L
+        val oneDayAgo = now - (1L * 24L * 60L * 60L * 1000L)
+        val threeDaysAgo = now - (3L * 24L * 60L * 60L * 1000L)
+
+        chatRepo.createOrUpdateSession(
+            ChatSession(
+                sessionId = "real-chat",
+                title = "Street Art Walk",
+                createdAt = threeDaysAgo,
+                lastActiveAt = threeDaysAgo
+            )
+        )
+        chatRepo.insertMessage(
+            ChatMessage(
+                sessionId = "real-chat",
+                sender = "user",
+                text = "Any murals near Warschauer Str?",
+                timestamp = threeDaysAgo
+            )
+        )
+
+        chatRepo.createOrUpdateSession(
+            ChatSession(
+                sessionId = TagAlongViewModel.DEFAULT_SESSION_ID,
+                title = ChatTitleFormatter.DEFAULT_CHAT_TITLE,
+                createdAt = oneDayAgo,
+                lastActiveAt = oneDayAgo
+            )
+        )
+        chatRepo.insertMessage(
+            ChatMessage(
+                sessionId = TagAlongViewModel.DEFAULT_SESSION_ID,
+                sender = "agent",
+                text = "Hey! I'm **TagAlong**, your Street Art Companion. Ask me about nearby murals, walking tours, or street art styles.",
+                timestamp = oneDayAgo
+            )
+        )
+
+        val viewModel = TagAlongViewModel(
+            runner = null,
+            chatRepository = chatRepo,
+            clock = { now }
+        )
+        advanceUntilIdle()
+
+        assertEquals("real-chat", viewModel.uiState.value.sessionId)
+        assertEquals("Any murals near Warschauer Str?", viewModel.uiState.value.messages.first().text)
+    }
+
+    @Test
+    fun testStartupReusesRecentWelcomeOnlySessionInsteadOfCreatingDuplicates() = runTest(testDispatcher) {
+        val chatRepo = FakeChatRepository()
+        val now = 2_000_000_000_000L
+        val oneHourAgo = now - (60L * 60L * 1000L)
+
+        chatRepo.createOrUpdateSession(
+            ChatSession(
+                sessionId = "session-$oneHourAgo",
+                title = ChatTitleFormatter.DEFAULT_CHAT_TITLE,
+                createdAt = oneHourAgo,
+                lastActiveAt = oneHourAgo
+            )
+        )
+        chatRepo.insertMessage(
+            ChatMessage(
+                sessionId = "session-$oneHourAgo",
+                sender = "agent",
+                text = "Hey! I'm **TagAlong**, your Street Art Companion. Ask me about nearby murals, walking tours, or street art styles.",
+                timestamp = oneHourAgo
+            )
+        )
+
+        val viewModel = TagAlongViewModel(
+            runner = null,
+            chatRepository = chatRepo,
+            clock = { now }
+        )
+        advanceUntilIdle()
+
+        assertEquals("session-$oneHourAgo", viewModel.uiState.value.sessionId)
+        assertEquals(1, chatRepo.getAllSessions().first().size)
+    }
 }

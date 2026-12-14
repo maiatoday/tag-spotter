@@ -106,9 +106,10 @@ class TagAlongViewModel(
     private val locationProvider: LocationProvider? = null,
     private val hybridSpotRepository: HybridSpotRepository? = null,
     private val photoProcessor: PhotoProcessor? = null,
-    private val initialSessionId: String = "session-default",
+    private val initialSessionId: String? = null,
     private val runnerProvider: TagAlongRunnerProvider? = null,
-    private val chatTitleGenerator: ChatTitleGenerator? = null
+    private val chatTitleGenerator: ChatTitleGenerator? = null,
+    private val clock: () -> Long = { epochMillis() }
 ) : ViewModel() {
 
     private fun resolveRunner(richUiEnabled: Boolean = _uiState.value.isRichUiEnabled): Runner? =
@@ -119,7 +120,7 @@ class TagAlongViewModel(
 
     private val _uiState = MutableStateFlow(
         TagAlongUiState(
-            sessionId = initialSessionId
+            sessionId = initialSessionId ?: DEFAULT_SESSION_ID
         )
     )
     val uiState: StateFlow<TagAlongUiState> = _uiState.asStateFlow()
@@ -452,17 +453,19 @@ class TagAlongViewModel(
     }
 
     private suspend fun loadSessionMessages() {
-        if (chatRepository.getSessionById(initialSessionId) == null) {
+        val targetSessionId = resolveStartupSessionId()
+        val now = clock()
+        if (chatRepository.getSessionById(targetSessionId) == null) {
             chatRepository.createOrUpdateSession(
                 ChatSession(
-                    sessionId = initialSessionId,
+                    sessionId = targetSessionId,
                     title = ChatTitleFormatter.DEFAULT_CHAT_TITLE,
-                    createdAt = epochMillis(),
-                    lastActiveAt = epochMillis()
+                    createdAt = now,
+                    lastActiveAt = now
                 )
             )
         }
-        val existing = chatRepository.getMessagesListForSession(initialSessionId)
+        val existing = chatRepository.getMessagesListForSession(targetSessionId)
         if (existing.isNotEmpty()) {
             val uiMessages = existing.map { m ->
                 val uiMsg = m.toUiMessage()
@@ -472,9 +475,9 @@ class TagAlongViewModel(
                 }
                 uiMsg
             }
-            _uiState.update { it.copy(messages = uiMessages) }
+            _uiState.update { it.copy(sessionId = targetSessionId, messages = uiMessages) }
             resolveRunner()?.let { activeRunner ->
-                ensureAndSeedAdkSession(activeRunner, initialSessionId, existing)
+                ensureAndSeedAdkSession(activeRunner, targetSessionId, existing)
             }
         } else {
             val welcomeText = DEFAULT_WELCOME_TEXT
@@ -482,18 +485,58 @@ class TagAlongViewModel(
                 id = "init-welcome",
                 sender = TagAlongSender.AGENT,
                 text = welcomeText,
-                timestamp = epochMillis()
+                timestamp = now
             )
-            _uiState.update { it.copy(messages = listOf(initialMsg)) }
+            _uiState.update { it.copy(sessionId = targetSessionId, messages = listOf(initialMsg)) }
             chatRepository.insertMessage(
                 ChatMessage(
-                    sessionId = initialSessionId,
+                    sessionId = targetSessionId,
                     sender = "agent",
                     text = welcomeText,
                     timestamp = initialMsg.timestamp
                 )
             )
         }
+    }
+
+    private suspend fun resolveStartupSessionId(): String {
+        if (initialSessionId != null) return initialSessionId
+
+        val now = clock()
+        val sessions = chatRepository.getAllSessions().first()
+            .sortedByDescending { it.lastActiveAt }
+        val recentSessions = sessions.filter { session ->
+            now - session.lastActiveAt <= RECENT_SESSION_MAX_AGE_MILLIS
+        }
+
+        if (recentSessions.isNotEmpty()) {
+            val recentWithContent = recentSessions.firstOrNull { session ->
+                chatRepository.getMessagesListForSession(session.sessionId).hasConversationContent()
+            }
+            return (recentWithContent ?: recentSessions.first()).sessionId
+        }
+
+        return createUniqueSessionId(
+            now = now,
+            existingIds = sessions.map { it.sessionId }.toSet()
+        )
+    }
+
+    private fun List<ChatMessage>.hasConversationContent(): Boolean = any { msg ->
+        msg.sender == "user" ||
+            !msg.a2uiPayloadJson.isNullOrBlank() ||
+            !msg.imagePath.isNullOrBlank() ||
+            msg.text.trim() !in WELCOME_TEXTS
+    }
+
+    private fun createUniqueSessionId(now: Long, existingIds: Set<String>): String {
+        val base = "session-$now"
+        if (base !in existingIds) return base
+        var suffix = 1
+        while ("$base-$suffix" in existingIds) {
+            suffix++
+        }
+        return "$base-$suffix"
     }
 
     private suspend fun initMapFromSources() {
@@ -2220,6 +2263,8 @@ class TagAlongViewModel(
 
     companion object {
         const val ADK_USER_ID = "tagalong-user"
+        const val DEFAULT_SESSION_ID = "session-default"
+        const val RECENT_SESSION_MAX_AGE_MILLIS = 7L * 24L * 60L * 60L * 1000L
         private const val MAX_STYLE_FILTER_RESULTS = 5
         private val lenientJson = Json { ignoreUnknownKeys = true; isLenient = true }
         private val lastRunnerBySession = mutableMapOf<String, Runner>()
